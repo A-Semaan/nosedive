@@ -1,6 +1,7 @@
 <Project>
-  <!-- Every package is MIT or Apache-2.0; see THIRD_PARTY_NOTICES.md before adding one. -->
+  <!-- Every package is MIT, Apache-2.0 or BSD-3-Clause (WebView2 SDK); see THIRD_PARTY_NOTICES.md before adding one. -->
   <ItemGroup>
+    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageVersion Include="FlaUI.Core" Version="5.0.0" />
     <PackageVersion Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageVersion Include="NAudio.Wasapi" Version="3.3.0" />

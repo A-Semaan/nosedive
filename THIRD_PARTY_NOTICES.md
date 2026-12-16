@@ -22,8 +22,14 @@ licenses**. No component is under the GPL, AGPL or LGPL.
 | SharpGen.Runtime, SharpGen.Runtime.COM | 2.4.2-beta | MIT | https://github.com/SharpGenTools/SharpGenTools |
 | System.Management | 8.0.0 | MIT | https://github.com/dotnet/runtime |
 | System.Numerics.Tensors | 9.0.0 | MIT | https://github.com/dotnet/runtime |
+| Microsoft.Web.WebView2 (WebView2 SDK) | 1.0.4402.50 | BSD-3-Clause, Copyright (C) Microsoft Corporation | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
+| React, React DOM, scheduler (built into the interface) | 19 | MIT, Copyright (c) Meta Platforms, Inc. and affiliates | https://github.com/facebook/react |
 
-Build-time only (not shipped): Microsoft.Windows.CsWin32 (MIT) and the Win32
+The window uses the Microsoft Edge WebView2 Runtime that comes with Windows 11; Nosedive
+doesn't ship it.
+
+Build-time only (not shipped): Vite, @vitejs/plugin-react and TypeScript (MIT /
+Apache-2.0) that build the interface in `clients/windows-dotnet/ui`; Microsoft.Windows.CsWin32 (MIT) and the Win32
 metadata it reads (Microsoft.Windows.SDK.Win32Metadata, Win32Docs,
 WDK.Win32Metadata; Windows SDK license), xUnit v3 and the .NET test SDK
 (Apache-2.0 / MIT), and the WiX Toolset v5 (MS-RL) that builds the MSI. The

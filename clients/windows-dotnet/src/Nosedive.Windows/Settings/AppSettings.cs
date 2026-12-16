@@ -75,6 +75,9 @@ public sealed record AppSettings
 
     /// <summary>The user was asked what to call the assistant (once; Settings → Voice changes it later).</summary>
     public bool NameChosen { get; init; }
+
+    /// <summary>The first-run setup (name, model, voice, a dry-run test) was finished or skipped.</summary>
+    public bool SetupDone { get; init; }
 }
 
 public static class SettingsStore
