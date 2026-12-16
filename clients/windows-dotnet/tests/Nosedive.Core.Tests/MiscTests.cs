@@ -167,4 +167,16 @@ public sealed class MiscTests
         Assert.True(Session.WebSocketTransport.IsAllowed(new Uri("wss://brain.example/v1/session")));
         Assert.False(Session.WebSocketTransport.IsAllowed(new Uri("ws://192.168.1.10:8765/v1/session")));
     }
+
+    [Theory]
+    [InlineData("chatgpt")]
+    [InlineData("chatgpt:")]
+    [InlineData("ChatGPT:")]
+    public void ChatGpt_plan_needs_no_model_and_no_key(string text)
+    {
+        Assert.True(ProviderSpec.TryParse(text, out var spec, out _));
+        Assert.Equal("chatgpt:", spec!.ToString());
+        Assert.False(spec.NeedsApiKey);
+        Assert.Equal(["serve", "--host", "127.0.0.1", "--port", "8765", "--provider", "chatgpt:"], new BrainLaunchOptions { Executable = "freefall", Provider = spec }.BuildArguments());
+    }
 }
