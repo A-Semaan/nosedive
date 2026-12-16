@@ -179,4 +179,15 @@ public sealed class MiscTests
         Assert.False(spec.NeedsApiKey);
         Assert.Equal(["serve", "--host", "127.0.0.1", "--port", "8765", "--provider", "chatgpt:"], new BrainLaunchOptions { Executable = "freefall", Provider = spec }.BuildArguments());
     }
+
+    [Theory]
+    [InlineData(0, "Logged in using ChatGPT", CodexSignIn.ChatGpt)]
+    [InlineData(0, "Logged in using an API key - sk-***", CodexSignIn.ApiKey)]
+    [InlineData(1, "Not logged in", CodexSignIn.SignedOut)]
+    [InlineData(0, "Not logged in", CodexSignIn.SignedOut)]
+    [InlineData(2, "Logged in using ChatGPT", CodexSignIn.SignedOut)]
+    [InlineData(0, "something else", CodexSignIn.Unknown)]
+    [InlineData(null, null, CodexSignIn.Unknown)]
+    public void Codex_login_status_is_classified_like_the_brain(int? exit, string? output, CodexSignIn expected) =>
+        Assert.Equal(expected, CodexLoginStatus.Classify(exit, output));
 }

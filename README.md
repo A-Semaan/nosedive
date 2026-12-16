@@ -79,6 +79,12 @@ Pick the model in **Settings → Model** as `vendor:model`:
 | `openrouter:<model id>` | any OpenRouter model | `OPENROUTER_API_KEY` |
 | `deepseek:<model>` | DeepSeek | `DEEPSEEK_API_KEY` |
 
+**Use your ChatGPT plan instead of a key:** install OpenAI's Codex CLI
+(`npm install -g @openai/codex`), then Settings → **Sign in with ChatGPT**. Codex
+opens the ChatGPT sign-in in your browser and keeps the tokens itself; Nosedive
+never sees them. The model becomes `chatgpt:`. (Claude.ai subscriptions can't be
+used by third-party apps, so Claude needs an Anthropic API key.)
+
 Paste the key in Settings; it goes to Windows Credential Manager and is handed
 only to the brain process Nosedive starts, only for that vendor. The full list
 of providers and options is in the [brain's README](docs/freefall-README.md#use-any-model).

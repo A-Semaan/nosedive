@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using Nosedive.Core.Brain;
 using Nosedive.Windows.Security;
 using Nosedive.Windows.Settings;
+using Nosedive.Windows.Shell;
 
 namespace Nosedive.Windows.Views;
 
@@ -28,6 +29,8 @@ public partial class SettingsWindow : Window
         ConfirmBox.Text = settings.ConfirmTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
         ProviderBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => ShowKeyState()));
         ShowKeyState();
+        Loaded += async (_, _) => await RefreshChatGptAsync();
+        Activated += async (_, _) => await RefreshChatGptAsync();
     }
 
     public AppSettings? Result { get; private set; }
@@ -45,6 +48,62 @@ public partial class SettingsWindow : Window
             : CredentialStore.Exists(spec.Vendor)
                 ? $"A {spec.Vendor} key is stored in Windows Credential Manager. Type a new one to replace it."
                 : $"No {spec.Vendor} key stored yet. It is saved in Windows Credential Manager, never in a file.";
+    }
+
+    private bool _checking;
+
+    private async Task RefreshChatGptAsync()
+    {
+        if (_checking)
+        {
+            return;
+        }
+
+        _checking = true;
+        try
+        {
+            var state = await CodexCli.StatusAsync(CancellationToken.None);
+            ChatGptState.Text = state switch
+            {
+                CodexSignIn.NotInstalled => "Uses your ChatGPT plan, no API key. Needs OpenAI's Codex CLI: " + CodexCli.InstallCommand,
+                CodexSignIn.ChatGpt => "Signed in with ChatGPT. Choose chatgpt: as the model to use your plan.",
+                CodexSignIn.ApiKey => "Codex is signed in with an API key, not ChatGPT. Sign in again to use your plan.",
+                CodexSignIn.SignedOut => "Not signed in. Uses your ChatGPT plan, no API key.",
+                _ => "Couldn't read the Codex sign-in state.",
+            };
+            ChatGptButton.Content = state == CodexSignIn.ChatGpt ? "Use ChatGPT" : "Sign in with ChatGPT";
+            ChatGptButton.Tag = state;
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private void OnChatGpt(object sender, RoutedEventArgs e)
+    {
+        if (ChatGptButton.Tag is CodexSignIn.ChatGpt)
+        {
+            ProviderBox.Text = "chatgpt:";
+            return;
+        }
+
+        if (ChatGptButton.Tag is CodexSignIn.NotInstalled)
+        {
+            ErrorText.Text = "Install the Codex CLI first (needs Node.js): " + CodexCli.InstallCommand;
+            return;
+        }
+
+        try
+        {
+            CodexCli.StartLogin();
+            ProviderBox.Text = "chatgpt:";
+            ChatGptState.Text = "Finish the sign-in in your browser, then come back here.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            ErrorText.Text = ex.Message;
+        }
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
