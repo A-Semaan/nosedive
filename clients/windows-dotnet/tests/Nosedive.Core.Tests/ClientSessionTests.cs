@@ -54,6 +54,20 @@ public sealed class ClientSessionTests
     }
 
     [Fact]
+    public async Task A_slow_reply_planned_on_an_old_frame_is_still_mapped()
+    {
+        // ChatGPT took ~9 s; at 2 fps its frame had already left a 16-frame history (no_frame_mapping).
+        var (_, t, _, _, _, run, cts) = await Start();
+        await Wait.Until(() => t.SentBinary.Count > 20, 20_000);
+        t.Push(EventTypes.Commands, new CommandBatch { Cmds = [new WireCommand { CmdId = "1", Line = "press win", FrameSeq = 1, Mode = SessionMode.DryRun }] });
+        await Wait.Until(() => t.Sent(EventTypes.CommandResults).Any());
+        var result = t.Sent(EventTypes.CommandResults).SelectMany(r => r.RawData.GetProperty("results").EnumerateArray()).Single();
+        Assert.True(result.GetProperty("ok").GetBoolean(), result.ToString());
+        await cts.CancelAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Guide_refuses_acting_lines()
     {
         var (_, t, input, _, _, run, cts) = await Start(SessionMode.Guide);
