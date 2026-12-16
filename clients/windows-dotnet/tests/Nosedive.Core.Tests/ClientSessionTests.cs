@@ -142,6 +142,21 @@ public sealed class ClientSessionTests
     }
 
     [Fact]
+    public async Task A_stop_during_a_send_ends_the_run_quietly()
+    {
+        var (session, t, input, obs, _, run, cts) = await Start(SessionMode.Drive, consent: true);
+        // The stop lands while the session is sending, so that send fails on the dropped socket.
+        t.BeforeSend = () => session.EmergencyStop("Esc pressed twice");
+        t.Push(EventTypes.Commands, new CommandBatch { Cmds = [new WireCommand { CmdId = "c1", Line = "hold shift", FrameSeq = 1, Mode = SessionMode.Drive }] });
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(session.Stopped);
+        Assert.True(t.Aborted);
+        Assert.Empty(input.Held);
+        Assert.Contains("Esc pressed twice", obs.Stops);
+        cts.Dispose();
+    }
+
+    [Fact]
     public async Task Owner_proof_is_sent_and_a_wrong_brain_is_refused()
     {
         var t = new FakeTransport();

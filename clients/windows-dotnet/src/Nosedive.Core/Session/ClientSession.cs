@@ -235,6 +235,10 @@ public sealed class ClientSession : IAsyncDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
+        catch (Exception e) when ((Stopped || token.IsCancellationRequested) && e is System.Net.WebSockets.WebSocketException or IOException or ObjectDisposedException)
+        {
+            // A stop drops the socket; a send that was already under way fails with it. Expected.
+        }
         finally
         {
             ReleaseInput();

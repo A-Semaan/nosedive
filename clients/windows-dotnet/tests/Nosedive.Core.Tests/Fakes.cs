@@ -20,6 +20,11 @@ internal sealed class FakeTransport : IBrainTransport
 
     public bool Aborted { get; private set; }
 
+    /// <summary>Runs once at the start of the next send, before it is checked (to race a stop with it).</summary>
+    public Action? BeforeSend { get => _beforeSend; set => _beforeSend = value; }
+
+    private Action? _beforeSend;
+
     public void Push(string type, object data, string session = "s_1") =>
         _incoming.Writer.TryWrite(new IncomingText(ProtocolJson.Encode(type, session, 0, Guid.NewGuid().ToString("N"), data)));
 
@@ -30,6 +35,7 @@ internal sealed class FakeTransport : IBrainTransport
 
     public Task SendTextAsync(string text, CancellationToken ct)
     {
+        Interlocked.Exchange(ref _beforeSend, null)?.Invoke();
         if (Aborted)
         {
             throw new System.Net.WebSockets.WebSocketException("aborted");
