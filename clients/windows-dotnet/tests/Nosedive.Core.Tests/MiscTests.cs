@@ -129,6 +129,28 @@ public sealed class MiscTests
     }
 
     [Fact]
+    public void Local_speech_names_its_uv_extra_and_needs_no_key()
+    {
+        var local = new BrainLaunchOptions { Provider = new ProviderSpec("chatgpt-account", ""), SpeechToText = "parakeet:v3" };
+        Assert.True(local.UsesLocalSpeech);
+        Assert.Null(local.SpeechVendor);
+        Assert.Equal(["run", "--frozen", "--no-dev", "--extra", "local-stt", "freefall", "serve", "--host", "127.0.0.1", "--port", "8765", "--provider", "chatgpt-account:", "--stt", "parakeet:v3"], local.BuildArguments());
+        var cloud = local with { SpeechToText = "openai:gpt-4o-mini-transcribe" };
+        Assert.False(cloud.UsesLocalSpeech);
+        Assert.Equal("openai", cloud.SpeechVendor);
+        Assert.DoesNotContain("--extra", cloud.BuildArguments());
+    }
+
+    [Fact]
+    public void Speech_key_reaches_the_brain_only_for_cloud_speech()
+    {
+        var options = new BrainLaunchOptions { Provider = new ProviderSpec("chatgpt-account", ""), SpeechToText = "openai:gpt-4o-mini-transcribe" };
+        Assert.Equal("sk-speech", new BrainProcessHost(options, null, "sk-speech").BuildStartInfo().Environment["OPENAI_API_KEY"]);
+        var local = new BrainProcessHost(options with { SpeechToText = "parakeet:v3" }, null, "sk-speech").BuildStartInfo();
+        Assert.False(local.Environment.TryGetValue("OPENAI_API_KEY", out var v) && v is not null);
+    }
+
+    [Fact]
     public void Brain_environment_carries_only_the_chosen_key_and_the_owner_token()
     {
         Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", "leak");

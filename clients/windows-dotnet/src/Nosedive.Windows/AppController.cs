@@ -70,15 +70,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
         _hooks.Observed += e => _supervisor?.Current?.OnUserInput(e);
         _hooks.Failed += m => OnNotice("The Esc-twice stop switch is not available (" + m + "). Live modes stay off.");
 
-        _ptt = new PushToTalk(_settings.PushToTalkModifiers, _settings.PushToTalkKey);
-        _ptt.Started += () => _ui.BeginInvoke(() => _overlay.SetStatus("Listening…"));
-        _ptt.Chunk += pcm => _supervisor?.Current?.SubmitAudio(pcm);
-        _ptt.Ended += () => _supervisor?.Current?.EndAudio();
-        _ptt.Failed += m => OnNotice("Microphone: " + m);
-        if (!_ptt.Registered)
-        {
-            OnNotice("Push-to-talk keys are taken by another app; use the text box, or change them in settings.json.");
-        }
+        CreatePushToTalk();
 
         if (Win32Windows.SelfIsElevated())
         {
@@ -219,13 +211,36 @@ internal sealed class AppController : ISessionObserver, IDisposable
         _overlay.ShowCaptureBorder(null);
     }
 
+    private void CreatePushToTalk()
+    {
+        _ptt?.Dispose();
+        _ptt = new PushToTalk(_settings.PushToTalkModifiers, _settings.PushToTalkKey);
+        _ptt.Started += () => _ui.BeginInvoke(() => _overlay.SetStatus("Listening…"));
+        _ptt.Chunk += pcm => _supervisor?.Current?.SubmitAudio(pcm);
+        _ptt.Ended += () => _supervisor?.Current?.EndAudio();
+        _ptt.Failed += m => OnNotice("Microphone: " + m);
+        if (!_ptt.Registered)
+        {
+            OnNotice($"Push-to-talk ({HotkeyNames.Describe(_settings.PushToTalkModifiers, _settings.PushToTalkKey)}) is taken by another app. Pick other keys in Settings → Voice, or type instead.");
+        }
+    }
+
     public void ShowSettings()
     {
         var window = new SettingsWindow(_settings) { Owner = _main?.IsVisible == true ? _main : null };
         if (window.ShowDialog() == true && window.Result is { } result)
         {
+            var keysChanged = result.PushToTalkModifiers != _settings.PushToTalkModifiers || result.PushToTalkKey != _settings.PushToTalkKey;
             _settings = result;
             SettingsStore.Save(result);
+            if (keysChanged)
+            {
+                CreatePushToTalk();
+                if (_ptt?.Registered == true)
+                {
+                    _main?.Add($"Push-to-talk is now {HotkeyNames.Describe(result.PushToTalkModifiers, result.PushToTalkKey)}: hold it and speak.");
+                }
+            }
             if (!result.DryRun && _mode == SessionMode.DryRun)
             {
                 _main?.Add("Dry run stays on until you pick a live mode from the tray menu for this run.");
@@ -346,7 +361,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
 
     private async Task<string?> EnsureBrainAsync(ProviderSpec spec, string? key, CancellationToken ct)
     {
-        if (_brain is { IsRunning: true } && _brainProvider == spec.ToString())
+        if (_brain is { IsRunning: true } && _brainProvider == spec + " " + _settings.SpeechToText)
         {
             return _brain.OwnerToken;
         }
@@ -369,14 +384,29 @@ internal sealed class AppController : ISessionObserver, IDisposable
             WorkingDirectory = _settings.BrainWorkingDirectory,
             Port = _settings.BrainPort,
             Provider = spec,
+            SpeechToText = string.IsNullOrWhiteSpace(_settings.SpeechToText) ? null : _settings.SpeechToText,
         };
-        var brain = new BrainProcessHost(options, key);
+        string? speechKey = null;
+        if (options.SpeechVendor is { } speechVendor)
+        {
+            speechKey = speechVendor == spec.Vendor ? key : CredentialStore.Read(speechVendor);
+            if (speechKey is null)
+            {
+                _main?.Add($"Voice uses {options.SpeechToText}, which needs a {speechVendor} key. Add one in Settings, or pick a speech model on this PC. Typing still works.");
+            }
+        }
+        else if (options.UsesLocalSpeech)
+        {
+            _main?.Add($"Voice uses {options.SpeechToText} on this PC. The first time, the brain may need to download the speech engine; if voice fails, see the activity log.");
+        }
+
+        var brain = new BrainProcessHost(options, key, speechKey);
         brain.OutputReceived += line => _log.Add(TrafficDirection.Local, "brain", line);
         brain.Exited += code => OnNotice($"The brain exited (code {code}). See the activity log for its output.");
         _main?.Add($"Starting the brain ({spec})…");
         brain.Start();
         _brain = brain;
-        _brainProvider = spec.ToString();
+        _brainProvider = spec + " " + _settings.SpeechToText;
         if (!await brain.WaitUntilListeningAsync(TimeSpan.FromSeconds(90), ct))
         {
             _main?.Add("The brain didn't start listening. Check Settings → Brain and the activity log.");

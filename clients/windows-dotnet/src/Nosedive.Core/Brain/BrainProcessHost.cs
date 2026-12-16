@@ -15,10 +15,13 @@ public sealed class BrainProcessHost : IAsyncDisposable
     private readonly string? _apiKey;
     private Process? _process;
 
-    public BrainProcessHost(BrainLaunchOptions options, string? apiKey)
+    private readonly string? _speechKey;
+
+    public BrainProcessHost(BrainLaunchOptions options, string? apiKey, string? speechKey = null)
     {
         _options = options;
         _apiKey = string.IsNullOrEmpty(apiKey) ? null : apiKey;
+        _speechKey = string.IsNullOrEmpty(speechKey) ? null : speechKey;
         OwnerToken = OwnerProof.NewToken();
     }
 
@@ -58,6 +61,13 @@ public sealed class BrainProcessHost : IAsyncDisposable
         if (_apiKey is not null && ApiKeyEnvironment.VariableFor(_options.Provider.Vendor) is { } variable)
         {
             psi.Environment[variable] = _apiKey;
+        }
+
+        // Speech-to-text from another vendor than the model (e.g. OpenAI transcription with a ChatGPT plan).
+        if (_speechKey is not null && _options.SpeechVendor is { } speechVendor && speechVendor != _options.Provider.Vendor &&
+            ApiKeyEnvironment.VariableFor(speechVendor) is { } speechVariable)
+        {
+            psi.Environment[speechVariable] = _speechKey;
         }
 
         return psi;
