@@ -1,21 +1,23 @@
+> This is upstream Freefall's README, kept for reference on the brain, providers and the macOS app. For Nosedive (Windows), see the [main README](../README.md).
+
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/freefall-logo-light.png">
-    <img src="assets/freefall-logo-light.png" alt="Freefall" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/freefall-logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="../assets/freefall-logo-light.png">
+    <img src="../assets/freefall-logo-light.png" alt="Freefall" width="320">
   </picture>
 </h1>
 
 <p align="center">
   <a href="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml"><img src="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14 or later">
 </p>
 
 <p align="center"><b>The #1 open-source alternative to OpenAI Skydive. Talk, it clicks.</b></p>
 
 <p align="center">
-  <img src="assets/freefall-hook-talk-small.gif" alt="Freefall in motion: you say what you want, and the Freefall companion flies to the right spot on screen and does it." width="420">
+  <img src="../assets/freefall-hook-talk-small.gif" alt="Freefall in motion: you say what you want, and the Freefall companion flies to the right spot on screen and does it." width="420">
 </p>
 
 Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine. It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
@@ -32,9 +34,9 @@ macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#i
   <sub>Special thanks to</sub><br>
   <a href="https://looot.ai/?utm_source=freefall&utm_medium=readme&utm_campaign=sponsor&utm_content=readme-top">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/looot-banner-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="assets/sponsors/looot-banner-light.png">
-      <img src="assets/sponsors/looot-banner-light.png" width="640" alt="looot: Give your agent a wallet. 4,500+ APIs to spend it on. Start with $2 free.">
+      <source media="(prefers-color-scheme: dark)" srcset="../assets/sponsors/looot-banner-dark.png">
+      <source media="(prefers-color-scheme: light)" srcset="../assets/sponsors/looot-banner-light.png">
+      <img src="../assets/sponsors/looot-banner-light.png" width="640" alt="looot: Give your agent a wallet. 4,500+ APIs to spend it on. Start with $2 free.">
     </picture>
   </a><br>
   <a href="https://github.com/loootai/looot">Star looot on GitHub</a>
@@ -83,7 +85,7 @@ text provider and defaults for the others. To test just one model, use
 ## How it works
 
 <p align="center">
-  <img src="assets/freefall-feature-how-it-works.png" alt="How Freefall works: the screen stream and voice feed a planner model that writes one command per line, a fast decision model answers quick questions, each line passes a safety gate and goes to the executor on your Mac, and fresh frames flow back. Esc twice stops everything; touching the mouse or keyboard pauses it.">
+  <img src="../assets/freefall-feature-how-it-works.png" alt="How Freefall works: the screen stream and voice feed a planner model that writes one command per line, a fast decision model answers quick questions, each line passes a safety gate and goes to the executor on your Mac, and fresh frames flow back. Esc twice stops everything; touching the mouse or keyboard pauses it.">
 </p>
 
 ```mermaid
@@ -103,9 +105,9 @@ flowchart LR
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-readme-hero-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/freefall-readme-hero-light.png">
-    <img src="assets/freefall-readme-hero-light.png" alt="Talk, it clicks. A spoken request, &quot;Find Jev in Directory&quot;, and the Freefall cursor moving to the search field of a contacts app on a Mac.">
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/freefall-readme-hero-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="../assets/freefall-readme-hero-light.png">
+    <img src="../assets/freefall-readme-hero-light.png" alt="Talk, it clicks. A spoken request, &quot;Find Jev in Directory&quot;, and the Freefall cursor moving to the search field of a contacts app on a Mac.">
   </picture>
 </p>
 
@@ -209,11 +211,11 @@ Live mode is a preview. Results with real models are still being measured, and t
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-app-popover-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/freefall-app-popover-light.png">
-    <img src="assets/freefall-app-popover-light.png" alt="The Freefall menu-bar popover: a field to ask Freefall to do something with a Control-Space hint, the Dry-run, Background and Drive mode switch, and a running task, Search for Jev, with its finished steps, a Press Search step waiting 3 seconds, and a Stop button." width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/freefall-app-popover-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="../assets/freefall-app-popover-light.png">
+    <img src="../assets/freefall-app-popover-light.png" alt="The Freefall menu-bar popover: a field to ask Freefall to do something with a Control-Space hint, the Dry-run, Background and Drive mode switch, and a running task, Search for Jev, with its finished steps, a Press Search step waiting 3 seconds, and a Stop button." width="360">
   </picture>
-  <img src="assets/freefall-app-onboarding-light.png" alt="Freefall onboarding, step 4 of 6: Pick a model, with a provider menu, the model name, a field to paste the key into the Keychain, and a link to use the Demo model instead." width="440">
+  <img src="../assets/freefall-app-onboarding-light.png" alt="Freefall onboarding, step 4 of 6: Pick a model, with a provider menu, the model name, a field to paste the key into the Keychain, and a link to use the Demo model instead." width="440">
 </p>
 
 Freefall for Mac is a menu-bar app in `app/` (Swift, macOS 14 or later). It captures the screen, streams it with your voice to the Freefall brain, and runs the brain's commands. Build it with the Command Line Tools; Xcode is not needed.
@@ -259,7 +261,7 @@ If screen capture cannot start, the overlay says why. Check Screen Recording for
 **Four modes.** Pick one in the popover.
 
 <p align="center">
-  <img src="assets/freefall-feature-modes.png" alt="Three modes. Dry-run shows what it would do and clicks nothing. Background works inside the target app and your pointer never moves. Drive uses your real mouse and keyboard, and you move to take over. Esc twice stops everything.">
+  <img src="../assets/freefall-feature-modes.png" alt="Three modes. Dry-run shows what it would do and clicks nothing. Background works inside the target app and your pointer never moves. Drive uses your real mouse and keyboard, and you move to take over. Esc twice stops everything.">
 </p>
 
 | Mode | What it does | Your pointer | When you touch the mouse or keyboard |
@@ -274,13 +276,13 @@ In Drive and Dry-run, moving the mouse or typing can interrupt a request while t
 In every mode, **Esc twice** within one second stops everything. Actions that need your confirmation show a countdown pill with Cancel and Now:
 
 <p align="center">
-  <img src="assets/freefall-app-confirm-light.png" alt="A confirmation pill over a Directory window: Press Search in 30 seconds, with Cancel and Now buttons, while the paused Freefall companion waits on the Search button." width="600">
+  <img src="../assets/freefall-app-confirm-light.png" alt="A confirmation pill over a Directory window: Press Search in 30 seconds, with Cancel and Now buttons, while the paused Freefall companion waits on the Search button." width="600">
 </p>
 
 The companion shows what Freefall is doing at a glance:
 
 <p align="center">
-  <img src="assets/freefall-app-states-dark.png" alt="The Freefall companion in seven states: Idle follows your cursor, Listening shows rings that follow your voice, Thinking shimmers, Working flies and leaves a trail, Paused is amber and still, Error shakes once with a plain message, Done has landed and verified.">
+  <img src="../assets/freefall-app-states-dark.png" alt="The Freefall companion in seven states: Idle follows your cursor, Listening shows rings that follow your voice, Thinking shimmers, Working flies and leaves a trail, Paused is amber and still, Error shakes once with a plain message, Done has landed and verified.">
 </p>
 
 In Background mode, Freefall checks that Cmd+A selected the entire text field before replacing its contents.
@@ -384,12 +386,12 @@ Pointer lane (optional): with `FREEFALL_POINTER=dexter` and `FREEFALL_DEXTER_URL
 - **Quick judgments on a decision model.** Yes/no and pick-one questions go to a model built for them instead of the planner. On one screenshot, five typed judgments took 736 ms on the OpenAI Decisions API versus 2,619 ms to first text on the Responses API (single run, not a benchmark).
 - **Risk checks overlap with streaming.** Each command is assessed as soon as its line arrives, so safety does not wait for the whole reply.
 
-Measured from the end of speech to feedback, the first action and the first answer: [BENCHMARKS.md](BENCHMARKS.md). The benchmark runs offline with no model or network (`make bench-speed`), and the page is rendered from the committed raw runs.
+Measured from the end of speech to feedback, the first action and the first answer: [BENCHMARKS.md](../BENCHMARKS.md). The benchmark runs offline with no model or network (`make bench-speed`), and the page is rendered from the committed raw runs.
 
 ## Freefall compared
 
 <p align="center">
-  <img src="assets/freefall-feature-compare.png" alt="Freefall compared with the two products in the table below on open source, models, platforms and price. Freefall: MIT, any model, macOS, free apart from your model usage.">
+  <img src="../assets/freefall-feature-compare.png" alt="Freefall compared with the two products in the table below on open source, models, platforms and price. Freefall: MIT, any model, macOS, free apart from your model usage.">
 </p>
 
 | | Freefall | OpenAI Skydive | HeyClicky |
@@ -470,7 +472,7 @@ Freefall acts for you and stays out of your way, and you can always stop it:
 - **No telemetry.** Timing logs stay on your machine under `runs/`. Frames go only to the model providers you choose; use a local model if that is not acceptable.
 - **MCP stays local.** HTTP binds to `127.0.0.1` and requires a bearer token. Anyone with the token can use the same brain and see screen images. Share it only with trusted clients.
 
-Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
+Report vulnerabilities privately; see [SECURITY.md](../SECURITY.md).
 
 ## FAQ
 
@@ -501,7 +503,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-Pull requests are welcome. Tests run offline with no network and no real input. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the rules that keep this safe to run on people's machines.
+Pull requests are welcome. Tests run offline with no network and no real input. Read [CONTRIBUTING.md](../CONTRIBUTING.md) for setup and the rules that keep this safe to run on people's machines.
 
 ```bash
 make test                     # Python tests, then Swift tests (CI runs the same on macOS)
@@ -509,6 +511,6 @@ make test                     # Python tests, then Swift tests (CI runs the same
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](../LICENSE).
 
 The optional pointer lane talks to [Dexter-1 0.8B](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) by Steelman Labs, whose model and [server code](https://github.com/Steelman-Labs/dexter) are licensed under Apache 2.0. Neither is bundled; you run the server yourself.
