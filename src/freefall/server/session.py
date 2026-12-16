@@ -222,6 +222,9 @@ MAX_TALK_S = 120
 # Nosedive hands-free: how long after a spoken request (or the end of its task)
 # speech without the wake phrase still counts as a follow-up.
 HANDS_FREE_FOLLOW_UP_S = 60
+# Nosedive: after the name alone ("Jarvis" ... "open YouTube"), the next
+# stretch of speech within this many seconds is the request, without the name.
+WAKE_ARMED_S = 8
 
 
 class Session:
@@ -570,6 +573,12 @@ class Session:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
 
+    async def listen_after(self, before, pcm, early, wake):
+        """Transcribe hands-free speech once the speech before it is done.
+        Cancelling this cancels the earlier ones too (gather), as Stop should."""
+        await asyncio.gather(before, return_exceptions=True)
+        await self.listen(pcm, early, wake=wake)
+
     async def listen(self, pcm, early=None, wake=None):
         try:
             failure = None
@@ -594,6 +603,10 @@ class Session:
             if wake:
                 running = self.job is not None and not self.job.done()
                 request = strip_wake(text, wake)
+                armed = time.monotonic() - getattr(self, "wake_armed_t", -math.inf) <= WAKE_ARMED_S
+                self.wake_armed_t = -math.inf
+                if request is None and armed and not is_stop(text):
+                    request = text  # said after the name alone
                 follow_up = (
                     request is None
                     and not running
@@ -611,8 +624,11 @@ class Session:
                         self.telemetry.event("hands_free_ignored", chars=len(text))
                     return
                 if request == "":
+                    # The name alone: the next thing said is the request.
+                    self.wake_armed_t = time.monotonic()
                     await self.audio_error(
-                        _fit(f"Heard {wake}. Say the task after it."), f"Only the wake phrase was heard ({wake})."
+                        _fit("Listening. Say the task.", "Listening."),
+                        f"Only the wake phrase was heard ({wake}); listening for the task.",
                     )
                     return
                 text = request if request is not None else text
@@ -628,7 +644,8 @@ class Session:
                 if self.job is not None and not self.job.done():
                     # Nosedive: a new spoken request replaces the task running,
                     # as if the user had pressed stop first.
-                    await self.stop(notify=False)
+                    # Speech queued behind this one keeps its turn.
+                    await self.stop(notify=False, keep_transcription=True)
                 await self.start(text, user=True)  # spoken by the user
                 if wake and self.job is not None:
                     # The follow-up minute counts from when the task ends, too.
@@ -728,7 +745,19 @@ class Session:
                 # second utterance can end while the first is transcribing.
                 if self.transcription and not self.transcription.done():
                     if wake:
-                        self.drop_audio()  # never prepend it to the next utterance
+                        # Nosedive: hands-free speech that ends while earlier
+                        # speech is still being transcribed waits its turn
+                        # instead of being dropped (the name was often lost
+                        # right after start-up or after a task).
+                        early, self.early = self.early, None
+                        if self.audio:
+                            pcm = bytes(self.audio)
+                            self.audio.clear()
+                            self.transcription = asyncio.create_task(
+                                self.listen_after(self.transcription, pcm, early, wake)
+                            )
+                        elif early is not None:
+                            early.cancel()
                         return
                     # Nosedive: speaking again at the talk keys replaces what
                     # is still being transcribed; the newest request wins.
@@ -1509,19 +1538,20 @@ class Session:
         self.job = asyncio.create_task(run())
         return self.job
 
-    async def stop(self, notify=True):
+    async def stop(self, notify=True, keep_transcription=False):
         self.stopping = True
         try:
             cancelled = []
             tools = []
-            self.drop_audio()
+            if not keep_transcription:
+                self.drop_audio()
             self.audio_overflow = False
             if self.live is not None:
                 # Live act/draw/delegate tools, not the one calling stop (the
                 # Live `task stop` tool runs this and must finish it).
                 tools = self.live.cancel_tools()
             self.fresh_after = self.clock.now()
-            for job in (self.transcription, self.job):
+            for job in (self.job,) if keep_transcription else (self.transcription, self.job):
                 if job and not job.done() and job != asyncio.current_task():
                     job.cancel()
                     cancelled.append(job)

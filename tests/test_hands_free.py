@@ -177,3 +177,80 @@ def test_a_new_spoken_request_replaces_the_running_task(monkeypatch):
     asyncio.run(run())
     assert started == ["search for jev", "search for kev"]
     assert len(stopped) >= 2  # one per replaced task (closing the session may stop once more)
+
+
+def test_the_name_alone_then_the_task_works(monkeypatch):
+    stt = FixedSTT(["Nosedive.", "open the weather site"])
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
+    started = []
+
+    async def run():
+        async with client() as (ws, s):
+            real = s.start
+
+            async def spy(text, *a, **kw):
+                started.append(text)
+                return await real(text, *a, **kw)
+
+            s.start = spy
+            await speak(ws)
+            msg = await until(ws, "error")
+            assert msg["message"].startswith("Listening")
+            await speak(ws)
+            await until(ws, "task.updated", title="open the weather site")
+
+    asyncio.run(run())
+    assert started == ["open the weather site"]
+
+
+def test_speech_while_earlier_speech_is_transcribing_waits_its_turn(monkeypatch):
+    gate = asyncio.Event()
+
+    class SlowFirst:
+        def __init__(self):
+            self.texts = ["what a nice day outside today honestly", "Nosedive, search for jev"]
+
+        async def transcribe(self, pcm, rate):
+            text = self.texts.pop(0)
+            if text.startswith("what"):
+                await gate.wait()  # the model is still loading, or busy
+            return text
+
+    stt = SlowFirst()
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
+    started = []
+
+    async def run():
+        async with client() as (ws, s):
+            real = s.start
+
+            async def spy(text, *a, **kw):
+                started.append(text)
+                return await real(text, *a, **kw)
+
+            s.start = spy
+            await speak(ws)
+            await asyncio.sleep(0.05)
+            await speak(ws)  # ends while the first is still being transcribed
+            await asyncio.sleep(0.05)
+            assert started == []
+            gate.set()
+            await until(ws, "task.updated", title="search for jev")
+
+    asyncio.run(run())
+    assert started == ["search for jev"]
+
+
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [
+        ("Jarvis, open YouTube", "open YouTube"),
+        ("Hey Jarvis open YouTube", "open YouTube"),
+        ("Garvis, open YouTube", "open YouTube"),  # same first sound
+        ("Jervis open notepad", "open notepad"),
+        ("Travis, open YouTube", None),  # another name
+        ("Charles, open YouTube", None),
+    ],
+)
+def test_a_short_name_like_jarvis_is_heard(heard, expected):
+    assert strip_wake(heard, "Jarvis") == expected
