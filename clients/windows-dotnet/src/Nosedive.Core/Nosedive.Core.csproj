@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- OS-neutral client logic: protocol, parsing, planning, coordinates, safety, session.
+       No Windows APIs here, so every rule is unit-tested on any OS. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Nosedive.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nosedive.Core.Tests" />
+  </ItemGroup>
+</Project>
