@@ -597,7 +597,7 @@ class Session:
                 follow_up = (
                     request is None
                     and not running
-                    and sounds_like_follow_up(text)
+                    and sounds_like_follow_up(text, getattr(self, "follow_up_request", ""))
                     and time.monotonic() - getattr(self, "follow_up_t", -math.inf) <= HANDS_FREE_FOLLOW_UP_S
                 )
                 if follow_up:
@@ -617,6 +617,7 @@ class Session:
                     return
                 text = request if request is not None else text
                 self.follow_up_t = time.monotonic()
+                self.follow_up_request = text
             if is_stop(text):
                 # "stop", "arrête", "توقف" ...: stop like Esc twice, even while
                 # a task runs (a new task would only be refused as busy).

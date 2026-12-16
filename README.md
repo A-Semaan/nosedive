@@ -113,8 +113,8 @@ tables go to Ollama on `localhost:11434` and nowhere else.
 ## Voice
 
 **Hands-free (default):** while connected, Nosedive keeps the microphone on and
-listens for its name. Say "Nosedive, open Notepad and type hello". For a
-minute after a request (or after its task ends), a short follow-up like "now
+listens for its name: "Nosedive" at first, or any name you give it in Settings → Voice. Say "Nosedive, open Notepad and type hello". For a
+minute after a request (or after its task ends), a short follow-up that is a command, like "now
 make it bold" needs no name. Speech is turned into text on this PC; anything
 not addressed to Nosedive is dropped there, so nothing goes to the model, and
 the screen is only sent once a request starts. "Stop" works without the name

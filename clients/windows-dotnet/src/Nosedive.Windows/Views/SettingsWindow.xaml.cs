@@ -246,7 +246,7 @@ public partial class SettingsWindow : Window
         var wakeWord = WakeWordBox.Text.Trim();
         if (HandsFreeBox.IsChecked == true && (wakeWord.Length is 0 or > 40 || !wakeWord.Any(char.IsLetter)))
         {
-            ErrorText.Text = "Enter a wake word for hands-free listening, for example Nosedive.";
+            ErrorText.Text = "Give it a name to answer to, for example Nosedive.";
             return;
         }
 

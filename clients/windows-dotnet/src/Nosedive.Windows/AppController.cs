@@ -374,8 +374,33 @@ internal sealed class AppController : ISessionObserver, IDisposable
         if (window.ShowDialog() == true && window.Result is { } result)
         {
             var keysChanged = result.PushToTalkModifiers != _settings.PushToTalkModifiers || result.PushToTalkKey != _settings.PushToTalkKey;
+            var renamed = result.WakeWord != _settings.WakeWord;
+            var listeningChanged = result.HandsFree != _settings.HandsFree;
             _settings = result;
             SettingsStore.Save(result);
+            if (renamed && result.HandsFree)
+            {
+                // Takes effect with the next thing you say; the old name no longer works.
+                _main?.Add($"It now answers to \"{WakeWord}\".");
+                if (_listener is { Running: true })
+                {
+                    _overlay.SetStatus($"Listening for \"{WakeWord}\"");
+                }
+            }
+
+            if (listeningChanged && _supervisor is not null)
+            {
+                if (result.HandsFree)
+                {
+                    StartListening();
+                }
+                else
+                {
+                    StopListening();
+                    _main?.Add("Hands-free listening is off. Push-to-talk still works.");
+                }
+            }
+
             if (keysChanged)
             {
                 CreatePushToTalk();
@@ -699,7 +724,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
         RefreshStatus();
     });
 
-    public void OnSay(string text) => Ui(() => _main?.Add("Nosedive: " + text));
+    public void OnSay(string text) => Ui(() => _main?.Add(WakeWord + ": " + text));
 
     public void OnTask(TaskUpdated task) => Ui(() => _main?.Add($"Task {task.State.ToString().ToLowerInvariant()}: {task.Title}"));
 
