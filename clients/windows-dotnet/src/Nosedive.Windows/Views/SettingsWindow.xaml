@@ -9,12 +9,13 @@
       <ComboBoxItem Content="fake:demo"/>
       <ComboBoxItem Content="ollama:qwen3-vl"/>
       <ComboBoxItem Content="lmstudio:qwen3-vl"/>
+      <ComboBoxItem Content="chatgpt:"/>
       <ComboBoxItem Content="openai:gpt-5.2"/>
       <ComboBoxItem Content="anthropic:claude-opus-5-5"/>
       <ComboBoxItem Content="gemini:gemini-3-pro"/>
       <ComboBoxItem Content="openrouter:qwen/qwen3-vl-235b-a22b-instruct"/>
     </ComboBox>
-    <TextBlock Text="vendor:model. fake:demo is the offline Demo (no key, no network). Ollama and LM Studio stay on this computer."
+    <TextBlock Text="vendor:model. fake:demo is the offline Demo (no key, no network). chatgpt: uses your ChatGPT plan through the Codex CLI (run codex login once). Ollama and LM Studio stay on this computer."
                Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
 
     <TextBlock Text="API key" FontWeight="SemiBold" Margin="0,12,0,0"/>

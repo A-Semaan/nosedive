@@ -38,6 +38,13 @@ public sealed record ProviderSpec(string Vendor, string Model)
             return true;
         }
 
+        // "chatgpt:" (no model) uses the ChatGPT plan's default model through the signed-in Codex CLI.
+        if (text.Equals("chatgpt", StringComparison.OrdinalIgnoreCase) || text.Equals("chatgpt:", StringComparison.OrdinalIgnoreCase))
+        {
+            spec = new ProviderSpec("chatgpt", "");
+            return true;
+        }
+
         var colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon <= 0 || colon == text.Length - 1)
         {
