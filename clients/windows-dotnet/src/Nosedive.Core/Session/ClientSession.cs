@@ -248,8 +248,8 @@ public sealed class ClientSession : IAsyncDisposable
     /// <summary>A chunk of mic audio, already PCM16 24 kHz mono.</summary>
     public void SubmitAudio(byte[] pcm16) => _inbox.Writer.TryWrite(new AudioItem(pcm16));
 
-    /// <summary>End of a push-to-talk utterance.</summary>
-    public void EndAudio() => _inbox.Writer.TryWrite(new AudioEndItem());
+    /// <summary>End of an utterance: push-to-talk, or hands-free speech with its wake phrase.</summary>
+    public void EndAudio(string? wake = null) => _inbox.Writer.TryWrite(new AudioEndItem(wake));
 
     public void SubmitTaskAction(string type, TaskId id) => _inbox.Writer.TryWrite(new TaskActionItem(type, id));
 
@@ -391,8 +391,8 @@ public sealed class ClientSession : IAsyncDisposable
                 await _transport.SendBinaryAsync(frame, ct).ConfigureAwait(false);
                 _log.Add(TrafficDirection.ToBrain, "audio_in", $"{a.Pcm16.Length / 48} ms of microphone audio", a.Pcm16.Length);
                 break;
-            case AudioEndItem:
-                await SendAsync(EventTypes.InputAudioEnd, new EmptyPayload(), ct, "end of utterance").ConfigureAwait(false);
+            case AudioEndItem end:
+                await SendAsync(EventTypes.InputAudioEnd, new AudioEnd { Wake = end.Wake }, ct, end.Wake is null ? "end of utterance" : $"end of hands-free speech (acts only on \"{end.Wake}, …\")").ConfigureAwait(false);
                 break;
             case TaskActionItem ta:
                 await SendAsync(ta.Type, new TaskAction(ta.Id), ct, $"task {ta.Id}").ConfigureAwait(false);
@@ -1028,7 +1028,7 @@ public sealed class ClientSession : IAsyncDisposable
 
     private sealed record AudioItem(byte[] Pcm16) : LoopItem;
 
-    private sealed record AudioEndItem : LoopItem;
+    private sealed record AudioEndItem(string? Wake) : LoopItem;
 
     private sealed record TaskActionItem(string Type, TaskId Id) : LoopItem;
 

@@ -35,6 +35,8 @@ public partial class SettingsWindow : Window
         FillHotkeys(settings.PushToTalkModifiers, settings.PushToTalkKey);
         HotkeyBox.SelectionChanged += (_, _) => ShowHotkeyState();
         SpeechBox.Text = settings.SpeechToText;
+        HandsFreeBox.IsChecked = settings.HandsFree;
+        WakeWordBox.Text = settings.WakeWord;
         SpeechBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(async (_, _) => await RefreshSpeechAsync()));
         Loaded += async (_, _) => await RefreshSpeechAsync();
         Closing += (_, e) =>
@@ -241,6 +243,18 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var wakeWord = WakeWordBox.Text.Trim();
+        if (HandsFreeBox.IsChecked == true && (wakeWord.Length is 0 or > 40 || !wakeWord.Any(char.IsLetter)))
+        {
+            ErrorText.Text = "Enter a wake word for hands-free listening, for example Nosedive.";
+            return;
+        }
+
+        if (wakeWord.Length == 0)
+        {
+            wakeWord = "Nosedive";
+        }
+
         if (KeyBox.Password.Length > 0)
         {
             if (!spec.NeedsApiKey)
@@ -269,6 +283,8 @@ public partial class SettingsWindow : Window
             PushToTalkModifiers = hotkey.Modifiers,
             PushToTalkKey = hotkey.Key,
             SpeechToText = speech,
+            HandsFree = HandsFreeBox.IsChecked == true,
+            WakeWord = wakeWord,
         };
         DialogResult = true;
     }

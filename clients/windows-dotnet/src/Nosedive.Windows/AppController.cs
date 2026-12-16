@@ -41,6 +41,9 @@ internal sealed class AppController : ISessionObserver, IDisposable
     private Forms.NotifyIcon? _tray;
     private LowLevelHooks? _hooks;
     private PushToTalk? _ptt;
+    private HandsFreeListener? _listener;
+    private bool _listeningMuted;
+    private Forms.ToolStripMenuItem? _muteItem;
     private BrainProcessHost? _brain;
     private string? _brainProvider;
     private SessionSupervisor? _supervisor;
@@ -181,6 +184,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
                     if (ReferenceEquals(_supervisor, supervisor))
                     {
                         _supervisor = null;
+                        StopListening();
                         _overlay.ShowCaptureBorder(null);
                         _status = "Not connected";
                         RefreshStatus();
@@ -211,13 +215,97 @@ internal sealed class AppController : ISessionObserver, IDisposable
         _overlay.ShowCaptureBorder(null);
     }
 
+    // ---------------------------------------------------------------- hands-free
+
+    private bool HandsFreePossible =>
+        _settings.HandsFree && _settings.Voice && BrainLaunchOptions.LocalSpeechModels.Contains(_settings.SpeechToText, StringComparer.Ordinal);
+
+    private string WakeWord => string.IsNullOrWhiteSpace(_settings.WakeWord) ? "Nosedive" : _settings.WakeWord.Trim();
+
+    private void StartListening()
+    {
+        if (_listener is { Running: true } || _listeningMuted)
+        {
+            return;
+        }
+
+        if (!HandsFreePossible)
+        {
+            if (_settings.HandsFree && _settings.Voice)
+            {
+                _main?.Add("Hands-free listening needs a speech model on this PC (Settings → Voice), so room audio never leaves it. Push-to-talk still works.");
+            }
+
+            return;
+        }
+
+        _listener ??= CreateListener();
+        _listener.Start();
+        if (_listener.Running)
+        {
+            _overlay.SetStatus($"Listening for \"{WakeWord}\"");
+            _main?.Add($"Listening hands-free on this PC. Say \"{WakeWord}, …\" to ask; for a minute after, follow-ups need no name. Mute it from the tray.");
+        }
+    }
+
+    private void StopListening()
+    {
+        _listener?.Stop();
+    }
+
+    private HandsFreeListener CreateListener()
+    {
+        var listener = new HandsFreeListener();
+        listener.SpeechStarted += pcm =>
+        {
+            _supervisor?.Current?.SubmitAudio(pcm);
+            _ui.BeginInvoke(() => _overlay.SetStatus("Hearing you…"));
+        };
+        listener.Chunk += pcm => _supervisor?.Current?.SubmitAudio(pcm);
+        listener.SpeechEnded += () =>
+        {
+            _supervisor?.Current?.EndAudio(WakeWord);
+            _ui.BeginInvoke(() => _overlay.SetStatus($"Listening for \"{WakeWord}\""));
+        };
+        listener.Failed += m => OnNotice(m);
+        return listener;
+    }
+
+    private void SetListeningMuted(bool muted)
+    {
+        _listeningMuted = muted;
+        if (_muteItem is not null)
+        {
+            _muteItem.Checked = muted;
+        }
+
+        if (muted)
+        {
+            StopListening();
+            _overlay.SetStatus("Listening muted");
+            _main?.Add("Hands-free listening is muted. Push-to-talk still works.");
+        }
+        else if (_supervisor is not null)
+        {
+            StartListening();
+        }
+    }
+
     private void CreatePushToTalk()
     {
         _ptt?.Dispose();
         _ptt = new PushToTalk(_settings.PushToTalkModifiers, _settings.PushToTalkKey);
-        _ptt.Started += () => _ui.BeginInvoke(() => _overlay.SetStatus("Listening…"));
+        _ptt.Started += () =>
+        {
+            _listener?.Pause(); // push-to-talk takes over the microphone
+            _ui.BeginInvoke(() => _overlay.SetStatus("Listening…"));
+        };
         _ptt.Chunk += pcm => _supervisor?.Current?.SubmitAudio(pcm);
-        _ptt.Ended += () => _supervisor?.Current?.EndAudio();
+        _ptt.Ended += () =>
+        {
+            _supervisor?.Current?.EndAudio();
+            _listener?.Resume();
+        };
         _ptt.Failed += m => OnNotice("Microphone: " + m);
         if (!_ptt.Registered)
         {
@@ -532,6 +620,9 @@ internal sealed class AppController : ISessionObserver, IDisposable
             }
         };
         menu.Items.Add(modes);
+        _muteItem = new Forms.ToolStripMenuItem("Mute listening") { CheckOnClick = true };
+        _muteItem.Click += (_, _) => SetListeningMuted(_muteItem.Checked);
+        menu.Items.Add(_muteItem);
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add("Activity log", null, (_, _) => ShowActivity());
         menu.Items.Add("About and open-source licenses", null, (_, _) => ShowAbout());
@@ -597,6 +688,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
     {
         _status = "Connected";
         _main?.Add($"Connected to the brain: {created.Provider ?? "unknown model"}.");
+        StartListening();
         RefreshStatus();
     });
 
@@ -625,6 +717,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
 
     public void OnStopped(string reason) => Ui(() =>
     {
+        StopListening();
         _overlay.ClearAll();
         _overlay.SetStatus("Stopped");
         _status = "Stopped";
@@ -642,6 +735,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
         _run?.Dispose();
         _hooks?.Dispose();
         _ptt?.Dispose();
+        _listener?.Dispose();
         _screen.Dispose();
         _uia.Dispose();
         _overlay.Dispose();

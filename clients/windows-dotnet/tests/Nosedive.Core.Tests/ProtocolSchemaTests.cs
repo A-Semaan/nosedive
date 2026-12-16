@@ -19,6 +19,7 @@ public sealed class ProtocolSchemaTests
         ["SessionCreate"] = typeof(SessionCreate),
         ["Display"] = typeof(Display),
         ["InputTextAppend"] = typeof(InputTextAppend),
+        ["AudioEnd"] = typeof(AudioEnd),
         ["MemorySet"] = typeof(MemorySet),
         ["AnswerInsert"] = typeof(AnswerInsert),
         ["DrawEvent"] = typeof(DrawEvent),

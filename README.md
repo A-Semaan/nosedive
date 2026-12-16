@@ -112,7 +112,16 @@ tables go to Ollama on `localhost:11434` and nowhere else.
 
 ## Voice
 
-Hold the push-to-talk keys (Ctrl+Alt+Space by default; pick others in
+**Hands-free (default):** while connected, Nosedive keeps the microphone on and
+listens for its name. Say "Nosedive, open Notepad and type hello". For a
+minute after a request (or after its task ends), a short follow-up like "now
+make it bold" needs no name. Speech is turned into text on this PC; anything
+not addressed to Nosedive is dropped there, so nothing goes to the model, and
+the screen is only sent once a request starts. "Stop" works without the name
+while a task runs. Change the wake word or turn this off in **Settings →
+Voice**, or mute it from the tray. It needs a speech model on this PC.
+
+**Push-to-talk:** hold the push-to-talk keys (Ctrl+Alt+Space by default; pick or record others in
 **Settings → Voice**) and speak. Speech-to-text runs on this PC by default
 (`parakeet:v3`, 25 European languages; `whisper:turbo` or `whisper:small` for
 99 languages). It's free and your voice never leaves the PC. It needs the brain
