@@ -161,6 +161,7 @@ public partial class SettingsWindow : Window
         WakeWordBox.Text = naming.ChosenName;
         HandsFreeBox.IsChecked = true;
         _app?.Rename(naming.ChosenName);
+        _original = _original with { WakeWord = naming.ChosenName, HandsFree = true, NameChosen = true };
         _signingIn = true;
         AccountButton.IsEnabled = false;
         AccountState.Text = "Finish the sign-in in your browser…";

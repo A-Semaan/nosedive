@@ -30,7 +30,9 @@ internal sealed class NameDialog : Window
             Foreground = Brushes.Gray,
             Margin = new Thickness(0, 4, 0, 8),
         });
-        _name = new TextBox { Text = current, MaxLength = 40, Padding = new Thickness(4, 2, 4, 2) };
+        // Empty on purpose: a stray Enter must not accept a name nobody typed. Keeping the current
+        // name is its own button, which Enter never presses.
+        _name = new TextBox { MaxLength = 40, Padding = new Thickness(4, 2, 4, 2) };
         panel.Children.Add(_name);
         if (beforeSignIn)
         {
@@ -47,6 +49,9 @@ internal sealed class NameDialog : Window
         _error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         panel.Children.Add(_error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var keep = new Button { Content = $"Keep \"{current}\"", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+        keep.Click += (_, _) => Finish(current);
+        buttons.Children.Add(keep);
         var ok = new Button { Content = beforeSignIn ? "Continue" : "Save", Width = 90, IsDefault = true };
         ok.Click += (_, _) => Accept();
         buttons.Children.Add(ok);
@@ -54,8 +59,10 @@ internal sealed class NameDialog : Window
         Content = panel;
         Loaded += (_, _) =>
         {
-            _name.Focus();
-            _name.SelectAll();
+            if (ShowActivated)
+            {
+                _name.Focus();
+            }
         };
     }
 
@@ -66,10 +73,15 @@ internal sealed class NameDialog : Window
         var name = _name.Text.Trim();
         if (name.Length == 0 || !name.Any(char.IsLetter))
         {
-            _error.Text = "Type a name, for example Nosedive.";
+            _error.Text = "Type a name first, or keep the current one.";
             return;
         }
 
+        Finish(name);
+    }
+
+    private void Finish(string name)
+    {
         ChosenName = name;
         DialogResult = true;
     }

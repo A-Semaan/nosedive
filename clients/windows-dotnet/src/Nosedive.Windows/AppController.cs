@@ -266,7 +266,14 @@ internal sealed class AppController : ISessionObserver, IDisposable
         listener.SpeechEnded += () =>
         {
             _supervisor?.Current?.EndAudio(WakeWord);
-            _ui.BeginInvoke(() => _overlay.SetStatus($"Listening for \"{WakeWord}\""));
+            _ui.BeginInvoke(() =>
+            {
+                // Stop also ends any speech in progress; don't claim to listen after that.
+                if (_listener is { Running: true })
+                {
+                    _overlay.SetStatus($"Listening for \"{WakeWord}\"");
+                }
+            });
         };
         listener.Failed += m => OnNotice(m);
         return listener;
@@ -334,7 +341,8 @@ internal sealed class AppController : ISessionObserver, IDisposable
             return;
         }
 
-        var dialog = new NameDialog(WakeWord, beforeSignIn: false) { Owner = _main };
+        // Shown without taking focus, so keys typed elsewhere at startup can't answer it.
+        var dialog = new NameDialog(WakeWord, beforeSignIn: false) { Owner = _main, ShowActivated = false };
         if (dialog.ShowDialog() == true)
         {
             Rename(dialog.ChosenName);
