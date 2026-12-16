@@ -23,7 +23,14 @@ namespace Nosedive.Core.Session;
 /// </summary>
 public sealed class ClientSession : IAsyncDisposable
 {
-    private const int KeepFrames = 16;
+    /// <summary>
+    /// How many frames' coordinate mappings are kept, so a command planned on an older frame can
+    /// still be mapped. Each entry is a sequence number and a rectangle, not an image. 1200 covers
+    /// two minutes at the 10 fps maximum: a slow model (ChatGPT can take 10 s or more) used to come
+    /// back after its frame had been dropped and every line was refused with no_frame_mapping.
+    /// The brain still refuses targets that went stale on screen.
+    /// </summary>
+    internal const int KeepFrames = 1200;
     private const int KeepTables = 8;
 
     private readonly SessionOptions _options;
@@ -41,7 +48,9 @@ public sealed class ClientSession : IAsyncDisposable
     private readonly ConcurrentQueue<UserInputEvent> _userEvents = new();
     private readonly CancellationTokenSource _kill = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly LinkedList<(int Seq, FrameMapping Map)> _frames = new();
+    private readonly Queue<int> _frameOrder = new();
+    private readonly Dictionary<int, FrameMapping> _frames = new();
+    private FrameMapping? _lastFrame;
     private readonly LinkedList<(string Table, IReadOnlyList<AxElement> Elements, IReadOnlyList<AxNode?> Nodes)> _tables = new();
     private readonly Queue<WireCommand> _queue = new();
     private readonly List<CommandResult> _finished = [];
@@ -476,7 +485,7 @@ public sealed class ClientSession : IAsyncDisposable
                 await AnswerAxQueryAsync(q, ct).ConfigureAwait(false);
                 break;
             case InkDraw ink:
-                _observer.OnInk(ink, _frames.Last?.Value.Map);
+                _observer.OnInk(ink, _lastFrame);
                 break;
         }
     }
@@ -696,7 +705,7 @@ public sealed class ClientSession : IAsyncDisposable
         }
 
         var listed = FindTableElement(r) ?? throw new InputRefusedException(ClientErrors.StaleTarget);
-        var map = _frames.Last?.Value.Map ?? throw new InputRefusedException(ClientErrors.NoFrameMapping);
+        var map = _lastFrame ?? throw new InputRefusedException(ClientErrors.NoFrameMapping);
 
         // Re-read: the element must still be there with the same role, name and frame.
         if (_accessibility is null)
@@ -838,10 +847,12 @@ public sealed class ClientSession : IAsyncDisposable
             await SendAsync(EventTypes.FrameMeta, meta, ct, null).ConfigureAwait(false);
             _log.Add(TrafficDirection.ToBrain, "screen_frame", $"#{seq} {frame.Width}x{frame.Height} JPEG of {_options.Scope.Describe()}", frame.Jpeg.Length);
             var map = new FrameMapping(frame.Region, frame.Width, frame.Height);
-            _frames.AddLast((seq, map));
-            while (_frames.Count > KeepFrames)
+            _frames[seq] = map;
+            _frameOrder.Enqueue(seq);
+            _lastFrame = map;
+            while (_frameOrder.Count > KeepFrames)
             {
-                _frames.RemoveFirst();
+                _frames.Remove(_frameOrder.Dequeue());
             }
 
             if (Target is { } target && _accessibility is not null)
@@ -916,11 +927,11 @@ public sealed class ClientSession : IAsyncDisposable
         // Only the bound target's elements; without one, nothing (no other app is read).
         IReadOnlyList<AxElement> elements = [];
         int[]? frame = null;
-        if (Target is { } target && _accessibility is not null && _frames.Last is { } last)
+        if (Target is { } target && _accessibility is not null && _lastFrame is { } last)
         {
             var tree = await WithTimeout(_accessibility.SnapshotAsync(target, ct), ct).ConfigureAwait(false) ?? [];
-            elements = ElementTableBuilder.Build(tree, target.ProcessId, last.Value.Map).Elements;
-            frame = [last.Value.Map.Width, last.Value.Map.Height];
+            elements = ElementTableBuilder.Build(tree, target.ProcessId, last).Elements;
+            frame = [last.Width, last.Height];
         }
 
         await SendAsync(EventTypes.AxResult, new AxResult { QueryId = q.QueryId, App = Target?.Name, Elements = elements, Frame = frame }, ct, $"{elements.Count} elements").ConfigureAwait(false);
@@ -941,15 +952,7 @@ public sealed class ClientSession : IAsyncDisposable
 
     private FrameMapping? MappingFor(int seq)
     {
-        foreach (var (s, m) in _frames)
-        {
-            if (s == seq)
-            {
-                return m;
-            }
-        }
-
-        return null;
+        return _frames.GetValueOrDefault(seq);
     }
 
     private IReadOnlyList<string> ReleaseInput()
