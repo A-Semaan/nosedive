@@ -2,7 +2,7 @@
 
 Nosedive is a fork of [Freefall](https://github.com/walidboulanouar/freefall).
 Brain changes (`src/freefall`, `protocol/`) are best sent upstream so both
-projects get them; Nosedive merges upstream weekly. Windows-client changes go
+projects get them; Nosedive merges upstream regularly. Windows-client changes go
 here.
 
 ## Windows client (`clients/windows-dotnet`)

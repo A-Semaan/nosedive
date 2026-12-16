@@ -116,8 +116,8 @@ speech model, see the brain's README).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Upstream changes are merged weekly by
-a PR that a person reviews ([scripts/sync-upstream.ps1](scripts/sync-upstream.ps1)).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Upstream changes come in through a PR
+that a person reviews ([scripts/sync-upstream.ps1](scripts/sync-upstream.ps1), or the "Nosedive upstream sync" workflow).
 
 ## License
 
