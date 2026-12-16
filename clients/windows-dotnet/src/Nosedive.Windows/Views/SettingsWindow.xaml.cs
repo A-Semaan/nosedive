@@ -37,7 +37,23 @@ public partial class SettingsWindow : Window
         SpeechBox.Text = settings.SpeechToText;
         SpeechBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(async (_, _) => await RefreshSpeechAsync()));
         Loaded += async (_, _) => await RefreshSpeechAsync();
-        Closing += (_, _) => _download?.Cancel();
+        Closing += (_, e) =>
+        {
+            if (_download is null)
+            {
+                return;
+            }
+
+            var answer = MessageBox.Show(this, "A voice model is still downloading. Closing Settings stops it, and it starts again from zero next time. Stop the download?", "Nosedive", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes)
+            {
+                _download?.Cancel();
+            }
+            else
+            {
+                e.Cancel = true;
+            }
+        };
         ProviderBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => ShowKeyState()));
         ShowKeyState();
         Loaded += async (_, _) => await RefreshChatGptAsync();
@@ -389,8 +405,15 @@ public partial class SettingsWindow : Window
         try
         {
             var state = await SpeechSetup.StatusAsync(BrainExecutable, BrainDirectory, spec, CancellationToken.None);
-            if (SpeechBox.Text.Trim() != spec || _download is not null)
+            if (_download is not null)
             {
+                return;
+            }
+
+            if (SpeechBox.Text.Trim() != spec)
+            {
+                _speechChecking = false;
+                await RefreshSpeechAsync(); // the choice changed while checking: check the new one
                 return;
             }
 
