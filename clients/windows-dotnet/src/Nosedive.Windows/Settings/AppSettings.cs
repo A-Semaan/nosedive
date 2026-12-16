@@ -72,6 +72,9 @@ public sealed record AppSettings
     public bool HandsFree { get; init; } = true;
 
     public string WakeWord { get; init; } = "Nosedive";
+
+    /// <summary>The user was asked what to call the assistant (once; Settings → Voice changes it later).</summary>
+    public bool NameChosen { get; init; }
 }
 
 public static class SettingsStore

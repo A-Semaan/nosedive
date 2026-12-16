@@ -83,6 +83,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
         RefreshStatus();
         _main.Show();
         _main.Add("Nosedive starts in dry run: it shows what it would do and never acts. Press Connect to begin.");
+        _ui.BeginInvoke(AskForNameOnce, DispatcherPriority.ApplicationIdle);
     }
 
     // ---------------------------------------------------------------- commands from the UI
@@ -310,6 +311,38 @@ internal sealed class AppController : ISessionObserver, IDisposable
         if (!_ptt.Registered)
         {
             OnNotice($"Push-to-talk ({HotkeyNames.Describe(_settings.PushToTalkModifiers, _settings.PushToTalkKey)}) is taken by another app. Pick other keys in Settings → Voice, or type instead.");
+        }
+    }
+
+    /// <summary>Saves the assistant's name now (it answers to it from the next thing said).</summary>
+    public void Rename(string name)
+    {
+        _settings = _settings with { WakeWord = name, HandsFree = true, NameChosen = true };
+        SettingsStore.Save(_settings);
+        _main?.Add($"It answers to \"{WakeWord}\" now.");
+        if (_listener is { Running: true })
+        {
+            _overlay.SetStatus($"Listening for \"{WakeWord}\"");
+        }
+    }
+
+    /// <summary>Asks once what to call the assistant (existing installs, and anyone who skipped it).</summary>
+    private void AskForNameOnce()
+    {
+        if (_settings.NameChosen || !_settings.HandsFree)
+        {
+            return;
+        }
+
+        var dialog = new NameDialog(WakeWord, beforeSignIn: false) { Owner = _main };
+        if (dialog.ShowDialog() == true)
+        {
+            Rename(dialog.ChosenName);
+        }
+        else
+        {
+            _settings = _settings with { NameChosen = true };
+            SettingsStore.Save(_settings);
         }
     }
 

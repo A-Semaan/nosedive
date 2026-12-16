@@ -151,6 +151,16 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // Naming is Nosedive's own step, before OpenAI's page (whose name box isn't shared back).
+        var naming = new NameDialog(WakeWordBox.Text.Trim().Length > 0 ? WakeWordBox.Text.Trim() : "Nosedive", beforeSignIn: true) { Owner = this };
+        if (naming.ShowDialog() != true)
+        {
+            return;
+        }
+
+        WakeWordBox.Text = naming.ChosenName;
+        HandsFreeBox.IsChecked = true;
+        _app?.Rename(naming.ChosenName);
         _signingIn = true;
         AccountButton.IsEnabled = false;
         AccountState.Text = "Finish the sign-in in your browser…";
@@ -160,13 +170,8 @@ public partial class SettingsWindow : Window
             await ChatGptSignIn.SignInAsync(CancellationToken.None);
             ProviderBox.Text = "chatgpt-account:";
             Activate();
-            // OpenAI's page lets you name the app, but that name is never sent back to apps:
-            // ask for the name to answer to here instead.
-            HandsFreeBox.IsChecked = true;
-            WakeWordBox.Focus();
-            WakeWordBox.SelectAll();
             ErrorText.Foreground = System.Windows.Media.Brushes.SteelBlue;
-            ErrorText.Text = "Signed in. What should it answer to? Type the name (the one you gave on OpenAI's page isn't shared with Nosedive), then Save.";
+            ErrorText.Text = $"Signed in. It answers to \"{naming.ChosenName}\".";
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or IOException or KeyNotFoundException or FormatException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException)
         {
@@ -294,6 +299,7 @@ public partial class SettingsWindow : Window
             SpeechToText = speech,
             HandsFree = HandsFreeBox.IsChecked == true,
             WakeWord = wakeWord,
+            NameChosen = _original.NameChosen || wakeWord != _original.WakeWord,
         };
         DialogResult = true;
     }
