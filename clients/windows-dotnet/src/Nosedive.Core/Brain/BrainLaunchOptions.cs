@@ -41,7 +41,8 @@ public sealed record BrainLaunchOptions
         var exe = Path.GetFileNameWithoutExtension(Executable.Replace('\\', '/')).ToLowerInvariant();
         if (exe == "uv")
         {
-            // uv run syncs the environment exactly, so the extra must be named or uv removes it.
+            // uv run only adds what's missing (it never removes packages), so the speech engine
+            // installed by Settings → Voice → Download stays when voice uses a cloud model.
             args.AddRange(UsesLocalSpeech ? ["run", "--frozen", "--no-dev", "--extra", "local-stt", "freefall"] : ["run", "--frozen", "--no-dev", "freefall"]);
         }
         else if (exe.StartsWith("python", StringComparison.Ordinal))

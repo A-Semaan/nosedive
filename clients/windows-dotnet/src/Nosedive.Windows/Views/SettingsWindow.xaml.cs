@@ -1,7 +1,9 @@
+using System.IO;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Nosedive.Core.Brain;
 using Nosedive.Windows.Security;
 using Nosedive.Windows.Settings;
@@ -11,11 +13,14 @@ namespace Nosedive.Windows.Views;
 
 public partial class SettingsWindow : Window
 {
-    private readonly AppSettings _original;
+    private readonly AppController? _app;
+    private AppSettings _original;
+    private CancellationTokenSource? _download;
 
-    public SettingsWindow(AppSettings settings)
+    internal SettingsWindow(AppSettings settings, AppController? app = null)
     {
         _original = settings;
+        _app = app;
         InitializeComponent();
         ProviderBox.Text = settings.Provider;
         ManageBrainBox.IsChecked = settings.ManageBrain;
@@ -27,19 +32,12 @@ public partial class SettingsWindow : Window
         FpsBox.Text = settings.MaxFramesPerSecond.ToString(CultureInfo.InvariantCulture);
         DryRunBox.IsChecked = settings.DryRun;
         ConfirmBox.Text = settings.ConfirmTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
-        var hotkeys = HotkeyNames.Presets.ToList();
-        if (!hotkeys.Contains((settings.PushToTalkModifiers, settings.PushToTalkKey)))
-        {
-            hotkeys.Insert(0, (settings.PushToTalkModifiers, settings.PushToTalkKey));
-        }
-
-        foreach (var (m, k) in hotkeys)
-        {
-            HotkeyBox.Items.Add(new ComboBoxItem { Content = HotkeyNames.Describe(m, k), Tag = (m, k) });
-        }
-
-        HotkeyBox.SelectedIndex = hotkeys.IndexOf((settings.PushToTalkModifiers, settings.PushToTalkKey));
+        FillHotkeys(settings.PushToTalkModifiers, settings.PushToTalkKey);
+        HotkeyBox.SelectionChanged += (_, _) => ShowHotkeyState();
         SpeechBox.Text = settings.SpeechToText;
+        SpeechBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(async (_, _) => await RefreshSpeechAsync()));
+        Loaded += async (_, _) => await RefreshSpeechAsync();
+        Closing += (_, _) => _download?.Cancel();
         ProviderBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => ShowKeyState()));
         ShowKeyState();
         Loaded += async (_, _) => await RefreshChatGptAsync();
@@ -214,9 +212,12 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var hotkey = HotkeyBox.SelectedItem is ComboBoxItem { Tag: ValueTuple<uint, uint> picked }
-            ? (Modifiers: picked.Item1, Key: picked.Item2)
-            : (Modifiers: _original.PushToTalkModifiers, Key: _original.PushToTalkKey);
+        var hotkey = SelectedHotkey ?? (_original.PushToTalkModifiers, _original.PushToTalkKey);
+        if ((hotkey.Modifiers != _original.PushToTalkModifiers || hotkey.Key != _original.PushToTalkKey) && _app?.HotkeyAvailable(hotkey.Modifiers, hotkey.Key) == false)
+        {
+            ErrorText.Text = $"{HotkeyNames.Describe(hotkey.Modifiers, hotkey.Key)} is taken by another app. Pick other push-to-talk keys.";
+            return;
+        }
         var speech = SpeechBox.Text.Trim();
         if (speech.Length == 0 || !speech.Contains(':', StringComparison.Ordinal))
         {
@@ -254,5 +255,232 @@ public partial class SettingsWindow : Window
             SpeechToText = speech,
         };
         DialogResult = true;
+    }
+
+    // ---------------------------------------------------------------- voice
+
+    private void FillHotkeys(uint selectedModifiers, uint selectedKey)
+    {
+        var hotkeys = HotkeyNames.Presets.ToList();
+        if (!hotkeys.Contains((selectedModifiers, selectedKey)))
+        {
+            hotkeys.Insert(0, (selectedModifiers, selectedKey));
+        }
+
+        HotkeyBox.Items.Clear();
+        foreach (var (m, k) in hotkeys)
+        {
+            var free = _app?.HotkeyAvailable(m, k) ?? true;
+            HotkeyBox.Items.Add(new ComboBoxItem { Content = HotkeyNames.Describe(m, k) + (free ? "" : " (taken)"), Tag = (m, k) });
+        }
+
+        HotkeyBox.SelectedIndex = hotkeys.IndexOf((selectedModifiers, selectedKey));
+        ShowHotkeyState();
+    }
+
+    private (uint Modifiers, uint Key)? SelectedHotkey =>
+        HotkeyBox.SelectedItem is ComboBoxItem { Tag: ValueTuple<uint, uint> picked } ? (picked.Item1, picked.Item2) : null;
+
+    private void ShowHotkeyState()
+    {
+        if (SelectedHotkey is not { } h)
+        {
+            HotkeyState.Text = "";
+            return;
+        }
+
+        HotkeyState.Text = _app?.HotkeyAvailable(h.Modifiers, h.Key) == false
+            ? "Another app uses these keys. Pick or record others."
+            : $"Hold {HotkeyNames.Describe(h.Modifiers, h.Key)} and speak; let go to send.";
+    }
+
+    private void OnRecorderFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        HotkeyRecorder.Text = "Press the keys now…";
+        HotkeyRecorder.Foreground = System.Windows.Media.Brushes.Black;
+    }
+
+    private void OnRecorderBlur(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        HotkeyRecorder.Text = "Or click here and press your own";
+        HotkeyRecorder.Foreground = System.Windows.Media.Brushes.Gray;
+    }
+
+    private void OnRecordHotkey(object sender, KeyEventArgs e)
+    {
+        e.Handled = true;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+        {
+            return; // wait for the key that goes with them
+        }
+
+        if (key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = false; // let Tab move on
+            return;
+        }
+
+        uint modifiers = 0;
+        var mods = Keyboard.Modifiers;
+        if (mods.HasFlag(ModifierKeys.Control))
+        {
+            modifiers |= HotkeyNames.Ctrl;
+        }
+
+        if (mods.HasFlag(ModifierKeys.Alt))
+        {
+            modifiers |= HotkeyNames.Alt;
+        }
+
+        if (mods.HasFlag(ModifierKeys.Shift))
+        {
+            modifiers |= HotkeyNames.Shift;
+        }
+
+        if (mods.HasFlag(ModifierKeys.Windows))
+        {
+            modifiers |= HotkeyNames.Win;
+        }
+
+        var vk = (uint)KeyInterop.VirtualKeyFromKey(key);
+        if (HotkeyNames.Problem(modifiers, vk) is { } problem)
+        {
+            HotkeyState.Text = problem;
+            return;
+        }
+
+        if (_app?.HotkeyAvailable(modifiers, vk) == false)
+        {
+            HotkeyState.Text = $"{HotkeyNames.Describe(modifiers, vk)} is taken by another app. Try another.";
+            return;
+        }
+
+        FillHotkeys(modifiers, vk);
+        HotkeyState.Text = $"{HotkeyNames.Describe(modifiers, vk)} is free. Save to use it.";
+    }
+
+    private bool _speechChecking;
+
+    private async Task RefreshSpeechAsync()
+    {
+        var spec = SpeechBox.Text.Trim();
+        if (_download is not null)
+        {
+            return;
+        }
+
+        if (SpeechModels.Find(spec) is not { } model)
+        {
+            SpeechButton.Visibility = Visibility.Collapsed;
+            SpeechState.Text = spec.StartsWith("openai:", StringComparison.Ordinal) ? "Uses your OpenAI API key (stored with an openai: model)." : "";
+            return;
+        }
+
+        SpeechButton.Visibility = Visibility.Visible;
+        SpeechButton.Content = "Download";
+        SpeechState.Text = model.Describe();
+        if (_speechChecking)
+        {
+            return;
+        }
+
+        _speechChecking = true;
+        try
+        {
+            var state = await SpeechSetup.StatusAsync(BrainExecutable, BrainDirectory, spec, CancellationToken.None);
+            if (SpeechBox.Text.Trim() != spec || _download is not null)
+            {
+                return;
+            }
+
+            if (state == SpeechModelState.Ready)
+            {
+                SpeechButton.Visibility = Visibility.Collapsed;
+                SpeechState.Text = $"{model.Name} is installed. Voice runs on this PC.";
+            }
+            else
+            {
+                SpeechState.Text = model.Describe() + (state == SpeechModelState.Missing ? ". Not downloaded yet." : ". Download sets up the speech engine too.");
+            }
+        }
+        finally
+        {
+            _speechChecking = false;
+        }
+    }
+
+    private string BrainExecutable => BrainExeBox.Text.Trim().Length > 0 ? BrainExeBox.Text.Trim() : "uv";
+
+    private string? BrainDirectory => BrainDirBox.Text.Trim().Length > 0 ? BrainDirBox.Text.Trim() : null;
+
+    private async void OnSpeechDownload(object sender, RoutedEventArgs e)
+    {
+        if (_download is not null)
+        {
+            await _download.CancelAsync();
+            return;
+        }
+
+        var spec = SpeechBox.Text.Trim();
+        if (SpeechModels.Find(spec) is null)
+        {
+            return;
+        }
+
+        if (_app is not null && await _app.FreeBrainForSpeechSetupAsync() is { } busy)
+        {
+            SpeechState.Text = busy;
+            return;
+        }
+
+        _download = new CancellationTokenSource();
+        SpeechButton.Content = "Cancel";
+        SpeechBox.IsEnabled = false;
+        SpeechProgress.Visibility = Visibility.Visible;
+        SpeechProgress.IsIndeterminate = true;
+        var progress = new Progress<SpeechSetup.Step>(step =>
+        {
+            SpeechState.Text = step.Text;
+            SpeechProgress.IsIndeterminate = step.Fraction is null;
+            SpeechProgress.Value = step.Fraction ?? 0;
+        });
+        try
+        {
+            var error = await SpeechSetup.InstallAsync(BrainExecutable, BrainDirectory, spec, progress, _download.Token);
+            if (error is null)
+            {
+                if (_app is not null)
+                {
+                    _original = _app.SpeechReady(spec);
+                    FillHotkeys(_original.PushToTalkModifiers, _original.PushToTalkKey);
+                }
+
+                SpeechButton.Visibility = Visibility.Collapsed;
+                SpeechState.Text = $"Voice is ready: hold {HotkeyNames.Describe(_original.PushToTalkModifiers, _original.PushToTalkKey)} and speak. Saved.";
+            }
+            else
+            {
+                SpeechButton.Content = "Retry";
+                SpeechState.Text = error;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            SpeechButton.Content = "Download";
+            SpeechState.Text = "Download cancelled.";
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            SpeechButton.Content = "Retry";
+            SpeechState.Text = "Couldn't run the brain command: " + ex.Message;
+        }
+        finally
+        {
+            _download.Dispose();
+            _download = null;
+            SpeechBox.IsEnabled = true;
+            SpeechProgress.Visibility = Visibility.Collapsed;
+        }
     }
 }
