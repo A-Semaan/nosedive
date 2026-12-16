@@ -1,0 +1,57 @@
+# Nosedive's Windows client gate: builds the .NET solution with warnings as errors
+# and runs the xUnit suite on windows-latest, including the end-to-end test that
+# starts the real brain with the Demo model (no keys, no network, dry-run only).
+# Upstream's own CI (ci.yml) keeps running the Python brain tests.
+# Read-only token, no secrets, no API keys.
+name: Nosedive Windows
+
+# Manual only for now (Antonio, 2026-12-16). Public repos run standard runners
+# free: to gate every PR, add back `push: {branches: [main]}` and `pull_request:`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nosedive-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  dotnet:
+    name: windows-dotnet
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: .NET 10 SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1"
+          & "$env:RUNNER_TEMP\dotnet-install.ps1" -Channel 10.0 -InstallDir "$env:RUNNER_TEMP\dotnet"
+          "$env:RUNNER_TEMP\dotnet" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "DOTNET_ROOT=$env:RUNNER_TEMP\dotnet" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Brain for the end-to-end test (Demo model only)
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check -e .
+          "NOSEDIVE_PYTHON=$((Get-Command python).Source)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build (warnings are errors)
+        working-directory: clients/windows-dotnet
+        run: dotnet build Nosedive.Windows.sln -c Release
+      - name: Unit and end-to-end tests
+        working-directory: clients/windows-dotnet
+        run: dotnet test --project tests/Nosedive.Core.Tests -c Release --no-build
+      - name: Publish smoke (win-x64, self-contained single file)
+        working-directory: clients/windows-dotnet
+        run: dotnet publish src/Nosedive.Windows/Nosedive.Windows.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o ${{ runner.temp }}/nosedive-x64

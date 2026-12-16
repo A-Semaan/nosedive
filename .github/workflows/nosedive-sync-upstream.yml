@@ -1,0 +1,54 @@
+# Weekly: if upstream Freefall main has new commits, open (or refresh) a PR that
+# merges them into Nosedive main. It never merges anything: a person reviews.
+# Needs "Allow GitHub Actions to create and approve pull requests" in the repo's
+# Settings → Actions → General. Merge conflicts are reported, not resolved.
+name: Nosedive upstream sync
+
+# Manual only for now (Antonio, 2026-12-16). To run weekly, uncomment:
+#  schedule:
+#    - cron: "17 6 * * 1"  # Mondays 06:17 UTC
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.repository == 'A-Semaan/nosedive'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Merge upstream into a sync branch and open a PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/walidboulanouar/freefall.git
+          git fetch upstream main
+          behind=$(git rev-list --count HEAD..upstream/main)
+          if [ "$behind" -eq 0 ]; then echo "Up to date with upstream."; exit 0; fi
+          branch="sync/upstream-$(git rev-parse --short=12 upstream/main)"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "A PR branch for this upstream commit already exists."; exit 0; fi
+          git switch -c "$branch"
+          if ! git merge --no-ff --no-edit upstream/main -m "chore(sync): merge upstream Freefall main ($behind commits)"; then
+            git merge --abort
+            title="Upstream sync needs a hand: $behind commits conflict"
+            body="Merging walidboulanouar/freefall main hits conflicts. Run scripts/sync-upstream.ps1 locally, resolve, and open the PR."
+            existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+            [ -n "$existing" ] || gh issue create --title "$title" --body "$body"
+            exit 0
+          fi
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+              --title "chore(sync): merge upstream Freefall ($behind commits)" \
+              --body "Automated weekly merge of walidboulanouar/freefall main. Not auto-merged: review the diff and CI, then merge by hand."
