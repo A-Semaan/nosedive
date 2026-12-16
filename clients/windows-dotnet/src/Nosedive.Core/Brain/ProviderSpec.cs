@@ -13,9 +13,9 @@ public sealed record ProviderSpec(string Vendor, string Model)
     public static readonly IReadOnlySet<string> LocalVendors = new HashSet<string>(StringComparer.Ordinal) { "fake", "ollama", "lmstudio", "vllm" };
 
     public static readonly IReadOnlyList<string> KnownVendors =
-        ["openai", "anthropic", "gemini", "openrouter", "deepseek", "vercel", "openai-compatible", "ollama", "lmstudio", "vllm", "chatgpt", "fake"];
+        ["openai", "anthropic", "gemini", "openrouter", "deepseek", "vercel", "openai-compatible", "ollama", "lmstudio", "vllm", "chatgpt", "chatgpt-account", "fake"];
 
-    public bool NeedsApiKey => !LocalVendors.Contains(Vendor) && Vendor != "chatgpt";
+    public bool NeedsApiKey => !LocalVendors.Contains(Vendor) && Vendor is not ("chatgpt" or "chatgpt-account");
 
     public bool IsLocalOnly => LocalVendors.Contains(Vendor);
 
@@ -42,6 +42,13 @@ public sealed record ProviderSpec(string Vendor, string Model)
         if (text.Equals("chatgpt", StringComparison.OrdinalIgnoreCase) || text.Equals("chatgpt:", StringComparison.OrdinalIgnoreCase))
         {
             spec = new ProviderSpec("chatgpt", "");
+            return true;
+        }
+
+        // "chatgpt-account:" (no model) uses the brain's default model for a signed-in ChatGPT plan.
+        if (text.Equals("chatgpt-account", StringComparison.OrdinalIgnoreCase) || text.Equals("chatgpt-account:", StringComparison.OrdinalIgnoreCase))
+        {
+            spec = new ProviderSpec("chatgpt-account", "");
             return true;
         }
 

@@ -9,17 +9,23 @@
       <ComboBoxItem Content="fake:demo"/>
       <ComboBoxItem Content="ollama:qwen3-vl"/>
       <ComboBoxItem Content="lmstudio:qwen3-vl"/>
+      <ComboBoxItem Content="chatgpt-account:"/>
       <ComboBoxItem Content="chatgpt:"/>
       <ComboBoxItem Content="openai:gpt-5.2"/>
       <ComboBoxItem Content="anthropic:claude-opus-5-5"/>
       <ComboBoxItem Content="gemini:gemini-3-pro"/>
       <ComboBoxItem Content="openrouter:qwen/qwen3-vl-235b-a22b-instruct"/>
     </ComboBox>
-    <TextBlock Text="vendor:model. fake:demo is the offline Demo (no key, no network). chatgpt: uses your ChatGPT plan through the Codex CLI (run codex login once). Ollama and LM Studio stay on this computer."
+    <TextBlock Text="vendor:model. fake:demo is the offline Demo (no key, no network). chatgpt-account: uses your ChatGPT plan, signed in here; chatgpt: uses it through Codex. Ollama and LM Studio stay on this computer."
                Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
 
-    <DockPanel Margin="0,8,0,0">
-      <Button x:Name="ChatGptButton" Content="Sign in with ChatGPT" Padding="10,3" Click="OnChatGpt" DockPanel.Dock="Left"/>
+    <TextBlock Text="ChatGPT plan (no API key)" FontWeight="SemiBold" Margin="0,12,0,0"/>
+    <DockPanel Margin="0,4,0,0">
+      <Button x:Name="AccountButton" Content="Add ChatGPT account" Width="170" Padding="10,3" Click="OnAccount" DockPanel.Dock="Left"/>
+      <TextBlock x:Name="AccountState" Foreground="Gray" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0"/>
+    </DockPanel>
+    <DockPanel Margin="0,4,0,0">
+      <Button x:Name="ChatGptButton" Content="Use ChatGPT via Codex" Width="170" Padding="10,3" Click="OnChatGpt" DockPanel.Dock="Left"/>
       <TextBlock x:Name="ChatGptState" Foreground="Gray" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0"/>
     </DockPanel>
 

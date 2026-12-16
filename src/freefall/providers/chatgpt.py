@@ -223,8 +223,15 @@ def _win_candidate_dirs(home: Path) -> list[str]:
     appdata = os.environ.get("APPDATA") or str(home / "AppData" / "Roaming")
     local = os.environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
     npm = os.path.join(appdata, "npm")
+    # The Codex that ships inside OpenAI's VS Code / Cursor extension, newest version first.
+    extensions = [
+        d
+        for root in (".vscode", ".vscode-insiders", ".cursor", ".windsurf")
+        for d in sorted(glob(str(home / root / "extensions" / "openai.chatgpt-*" / "bin" / "windows-*")), reverse=True)
+    ]
     return [
         *[os.path.dirname(x) for x in _win_codex_exes(npm)],
+        *extensions,
         os.path.join(local, "Programs", "codex"),
         str(home / ".cargo" / "bin"),
         str(home / ".local" / "bin"),

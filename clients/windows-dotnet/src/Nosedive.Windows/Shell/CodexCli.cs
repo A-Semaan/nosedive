@@ -15,6 +15,29 @@ internal static class CodexCli
 
     public static string? Find()
     {
+        // The Codex inside OpenAI's VS Code / Cursor extension, newest first (the brain looks there too).
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (var root in new[] { ".vscode", ".vscode-insiders", ".cursor", ".windsurf" })
+        {
+            var extensions = Path.Combine(home, root, "extensions");
+            if (!Directory.Exists(extensions))
+            {
+                continue;
+            }
+
+            var exe = Directory.EnumerateDirectories(extensions, "openai.chatgpt-*")
+                .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
+                .Select(d => Path.Combine(d, "bin"))
+                .Where(Directory.Exists)
+                .SelectMany(b => Directory.EnumerateDirectories(b, "windows-*"))
+                .Select(d => Path.Combine(d, "codex.exe"))
+                .FirstOrDefault(File.Exists);
+            if (exe is not null)
+            {
+                return exe;
+            }
+        }
+
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
