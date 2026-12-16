@@ -146,7 +146,7 @@ def is_stop(text: str) -> bool:
 # sends each stretch of speech with a wake phrase; only speech that starts with
 # it becomes a task. Transcription is local (the client only offers this with
 # an on-device speech model), so nothing that was not addressed leaves the PC.
-_WAKE_LEAD = {"hey", "ok", "okay", "hi", "yo"}
+_WAKE_LEAD = {"hey", "ok", "okay", "hi", "yo", "so", "um", "uh", "and"}
 
 
 def _squash(word: str) -> str:
@@ -171,7 +171,10 @@ def strip_wake(text: str, wake: str) -> str | None:
     for count in (1, 2, 3):
         if start + count > len(words):
             break
-        heard = "".join(_squash(w.group()) for w in words[start : start + count])
+        span = words[start : start + count]
+        if any(text[a.end() : b.start()].strip(" -") for a, b in zip(span, span[1:])):
+            break  # "No, dive in": a comma or stop between words means they are not one name
+        heard = "".join(_squash(w.group()) for w in span)
         close = heard == target or (
             len(target) >= 5
             and abs(len(heard) - len(target)) <= 2
@@ -185,32 +188,29 @@ def strip_wake(text: str, wake: str) -> str | None:
 
 
 # Follow-ups without the wake phrase: judged here, on this computer, so speech
-# that is not for Nosedive never leaves it. Short requests that open like a
-# continuation or a command; narration, TV and conversation rarely do.
-_FOLLOW_UP_OPENERS = {
-    # English: continuations
+# that is not for Nosedive never leaves it. Strict on purpose: a follow-up must
+# be a command (it opens with an action verb, maybe after "now", "and", "then"
+# ...) or clearly continue the last request (it names something that request
+# named). When unsure, it is ignored and the wake phrase is needed.
+_FOLLOW_UP_JOINERS = {
     "now",
     "and",
     "also",
     "then",
     "next",
-    "again",
+    "ok",
+    "okay",
+    "please",
     "actually",
     "instead",
-    "no",
-    "wait",
-    "undo",
-    "it",
-    "that",
-    "this",
-    "those",
-    "same",
-    "another",
-    "one",
-    "more",
-    "less",
-    "but",
-    # English: common commands
+    "maintenant",
+    "et",
+    "aussi",
+    "puis",
+    "ensuite",
+}
+_FOLLOW_UP_VERBS = {
+    # English
     "make",
     "change",
     "open",
@@ -223,7 +223,6 @@ _FOLLOW_UP_OPENERS = {
     "delete",
     "save",
     "send",
-    "go",
     "scroll",
     "select",
     "copy",
@@ -237,28 +236,35 @@ _FOLLOW_UP_OPENERS = {
     "rename",
     "press",
     "switch",
-    "try",
-    "do",
     "use",
     "set",
     "turn",
     "fix",
-    "keep",
+    "undo",
+    "redo",
     "bold",
-    "bigger",
-    "smaller",
-    "can",
-    "could",
-    "please",
+    "underline",
+    "zoom",
+    "minimize",
+    "maximize",
+    "resize",
+    "drag",
+    "highlight",
+    "translate",
+    "summarize",
+    "reply",
+    "play",
+    "pause",
+    "mute",
+    "refresh",
+    "reload",
+    "insert",
+    "format",
+    "sort",
+    "fill",
+    "erase",
+    "clear",
     # French
-    "maintenant",
-    "et",
-    "aussi",
-    "puis",
-    "ensuite",
-    "encore",
-    "non",
-    "plutot",
     "fais",
     "mets",
     "ouvre",
@@ -271,17 +277,45 @@ _FOLLOW_UP_OPENERS = {
     "enregistre",
     "envoie",
     "cherche",
-    "peux",
-    "pourrais",
+    "rends",
+    "montre",
+    "annule",
+    "copie",
+    "colle",
+    "selectionne",
+    "remplace",
+    "renomme",
+    "traduis",
+    "resume",
+    "reponds",
+    "efface",
+    "deplace",
 }
-FOLLOW_UP_MAX_WORDS = 20
+FOLLOW_UP_MAX_WORDS = 15
 
 
-def sounds_like_follow_up(text: str) -> bool:
-    words = [w for w in _norm(text).split() if w]
+def _content_words(text: str) -> set[str]:
+    return {
+        w
+        for w in ("".join(ch for ch in t if ch.isalnum()) for t in _norm(text).replace("-", " ").split())
+        if len(w) >= 4
+    }
+
+
+def sounds_like_follow_up(text: str, previous: str = "") -> bool:
+    words = [w for w in _norm(text).replace("-", " ").split() if w]
     while words and words[0] in _WAKE_LEAD:
         words = words[1:]
-    if not words or len(words) > FOLLOW_UP_MAX_WORDS:
+    if not words or len(words) > FOLLOW_UP_MAX_WORDS or len(set(words)) == 1 and len(words) > 1:
         return False
-    first = "".join(ch for ch in words[0] if ch.isalnum())
-    return first in _FOLLOW_UP_OPENERS
+    rest = words
+    while rest and rest[0] in _FOLLOW_UP_JOINERS:
+        rest = rest[1:]
+    if not rest:
+        return False
+    first = "".join(ch for ch in rest[0] if ch.isalnum())
+    if first in _FOLLOW_UP_VERBS:
+        return True
+    # "the title too": not a command, but it names what the last request named.
+    shared = _content_words(" ".join(rest)) & _content_words(previous)
+    return len(rest) <= 8 and bool(shared) and rest is not words

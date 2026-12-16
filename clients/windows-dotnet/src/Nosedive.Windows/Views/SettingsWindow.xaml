@@ -66,10 +66,10 @@
 
     <TextBlock Text="Voice" FontWeight="SemiBold" Margin="0,12,0,0"/>
     <DockPanel Margin="0,4,0,0">
-      <CheckBox x:Name="HandsFreeBox" Content="Listen hands-free, wake word:" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+      <CheckBox x:Name="HandsFreeBox" Content="Listen hands-free for its name:" VerticalAlignment="Center" DockPanel.Dock="Left"/>
       <TextBox x:Name="WakeWordBox" Width="140" Margin="8,0,0,0" HorizontalAlignment="Left" MaxLength="40"/>
     </DockPanel>
-    <TextBlock Text="The microphone stays on while connected, but speech is turned into text on this PC and only &quot;Nosedive, …&quot; (or a follow-up within a minute) is sent on. Needs a speech model on this PC. Mute it from the tray."
+    <TextBlock Text="Call it whatever you like (Nosedive at first). The microphone stays on while connected, but speech is turned into text on this PC and only what starts with its name (or a clear follow-up within a minute) is sent on. Names of 5+ letters are heard more reliably. Needs a speech model on this PC. Mute it from the tray."
                Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
     <DockPanel Margin="0,4,0,0">
       <TextBlock Text="Push-to-talk" Width="90" VerticalAlignment="Center"/>

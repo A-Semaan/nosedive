@@ -35,13 +35,32 @@ def test_wake_phrase_is_found_and_removed(heard, expected):
         ("and save it", True),
         ("undo that", True),
         ("maintenant enregistre", True),
+        ("rends-le plus grand", True),
+        ("then the title too", True),  # names what the last request named
         ("so I told him the meeting was moved to Thursday and he said fine", False),
         ("the weather tomorrow will be sunny", False),
+        ("can you pass me the salt", False),
+        ("it was a great game last night", False),
+        ("no I told you already", False),
+        ("this is the news at nine", False),
+        ("go go go", False),
         ("make " + "it " * 25, False),
     ],
 )
 def test_follow_ups_are_judged_on_this_computer(heard, follow_up):
-    assert sounds_like_follow_up(heard) is follow_up
+    assert sounds_like_follow_up(heard, previous="change the title of this document") is follow_up
+
+
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [
+        ("So Nosedive, open Notepad", "open Notepad"),
+        ("No, dive in", None),
+        ("Noise dive open notepad", "open notepad"),
+    ],
+)
+def test_wake_phrase_edge_cases(heard, expected):
+    assert strip_wake(heard, "Nosedive") == expected
 
 
 class FixedSTT:
@@ -88,7 +107,7 @@ def test_only_addressed_speech_starts_a_task_and_ignored_speech_raises_no_error(
 
 
 def test_a_follow_up_within_a_minute_needs_no_name_but_not_after(monkeypatch):
-    stt = FixedSTT(["now search for kev", "now search for lev"])
+    stt = FixedSTT(["now search for kev", "now search for lev"])  # "search" is a command verb
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
     started = []
 
