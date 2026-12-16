@@ -108,9 +108,25 @@ ollama pull qwen3-vl
 ```
 
 Then set **Model** to `ollama:qwen3-vl` and Connect. Frames, text and element
-tables go to Ollama on `localhost:11434` and nowhere else. Voice needs a
-speech-to-text model; with no cloud key, use the text box (or install a local
-speech model, see the brain's README).
+tables go to Ollama on `localhost:11434` and nowhere else.
+
+## Voice
+
+Hold the push-to-talk keys (Ctrl+Alt+Space by default; pick others in
+**Settings → Voice**) and speak. Speech-to-text runs on this PC by default
+(`parakeet:v3`, 25 European languages; `whisper:turbo` or `whisper:small` for
+99 languages). It's free and your voice never leaves the PC. It needs the brain
+on Python 3.12 or 3.13 with its `local-stt` extra, plus the model, once:
+
+```powershell
+uv venv --python 3.13
+uv sync --frozen --no-dev --extra local-stt
+uv run --frozen --no-dev --extra local-stt freefall speech-model install parakeet:v3
+```
+
+Or set speech-to-text to `openai:gpt-4o-mini-transcribe` to use OpenAI with
+an API key. To store that key while your model is something else, pick an
+`openai:` model, paste the key, save, then switch back.
 
 ## Modes
 

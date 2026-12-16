@@ -57,6 +57,12 @@ public sealed record AppSettings
     public uint PushToTalkKey { get; init; } = 0x20;
 
     public bool Voice { get; init; } = true;
+
+    /// <summary>
+    /// Speech-to-text for push-to-talk: a model on this PC (<c>parakeet:v3</c>, <c>whisper:turbo</c>, …,
+    /// free, the audio stays here) or <c>openai:gpt-4o-mini-transcribe</c> (needs an OpenAI key).
+    /// </summary>
+    public string SpeechToText { get; init; } = "parakeet:v3";
 }
 
 public static class SettingsStore

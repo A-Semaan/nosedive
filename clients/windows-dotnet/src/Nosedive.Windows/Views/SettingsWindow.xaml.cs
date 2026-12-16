@@ -27,6 +27,19 @@ public partial class SettingsWindow : Window
         FpsBox.Text = settings.MaxFramesPerSecond.ToString(CultureInfo.InvariantCulture);
         DryRunBox.IsChecked = settings.DryRun;
         ConfirmBox.Text = settings.ConfirmTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+        var hotkeys = HotkeyNames.Presets.ToList();
+        if (!hotkeys.Contains((settings.PushToTalkModifiers, settings.PushToTalkKey)))
+        {
+            hotkeys.Insert(0, (settings.PushToTalkModifiers, settings.PushToTalkKey));
+        }
+
+        foreach (var (m, k) in hotkeys)
+        {
+            HotkeyBox.Items.Add(new ComboBoxItem { Content = HotkeyNames.Describe(m, k), Tag = (m, k) });
+        }
+
+        HotkeyBox.SelectedIndex = hotkeys.IndexOf((settings.PushToTalkModifiers, settings.PushToTalkKey));
+        SpeechBox.Text = settings.SpeechToText;
         ProviderBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => ShowKeyState()));
         ShowKeyState();
         Loaded += async (_, _) => await RefreshChatGptAsync();
@@ -201,6 +214,16 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var hotkey = HotkeyBox.SelectedItem is ComboBoxItem { Tag: ValueTuple<uint, uint> picked }
+            ? (Modifiers: picked.Item1, Key: picked.Item2)
+            : (Modifiers: _original.PushToTalkModifiers, Key: _original.PushToTalkKey);
+        var speech = SpeechBox.Text.Trim();
+        if (speech.Length == 0 || !speech.Contains(':', StringComparison.Ordinal))
+        {
+            ErrorText.Text = "Speech-to-text is vendor:model, for example parakeet:v3.";
+            return;
+        }
+
         if (KeyBox.Password.Length > 0)
         {
             if (!spec.NeedsApiKey)
@@ -226,6 +249,9 @@ public partial class SettingsWindow : Window
             MaxFramesPerSecond = fps,
             DryRun = DryRunBox.IsChecked != false,
             ConfirmTimeoutSeconds = confirm,
+            PushToTalkModifiers = hotkey.Modifiers,
+            PushToTalkKey = hotkey.Key,
+            SpeechToText = speech,
         };
         DialogResult = true;
     }

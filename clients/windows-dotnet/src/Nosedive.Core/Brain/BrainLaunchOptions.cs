@@ -24,6 +24,14 @@ public sealed record BrainLaunchOptions
     /// <summary>Speech-to-text; null = the brain's default.</summary>
     public string? SpeechToText { get; init; }
 
+    /// <summary>Speech-to-text models that run on this PC (the brain's audio/local_speech.py) and need its <c>local-stt</c> extra.</summary>
+    public static readonly IReadOnlyList<string> LocalSpeechModels = ["parakeet:v3", "canary:180m-flash", "whisper:small", "whisper:turbo"];
+
+    public bool UsesLocalSpeech => SpeechToText is { } s && LocalSpeechModels.Contains(s, StringComparer.Ordinal);
+
+    /// <summary>The vendor whose key speech-to-text needs (e.g. <c>openai</c>), or null.</summary>
+    public string? SpeechVendor => SpeechToText is { } s && s.IndexOf(':', StringComparison.Ordinal) is > 0 and var i && !UsesLocalSpeech && ApiKeyEnvironment.VariableFor(s[..i]) is not null ? s[..i] : null;
+
     public string BrainUrl => string.Create(CultureInfo.InvariantCulture, $"ws://127.0.0.1:{Port}/v1/session");
 
     /// <summary>The command-line arguments, as a list (never a single shell string).</summary>
@@ -33,7 +41,8 @@ public sealed record BrainLaunchOptions
         var exe = Path.GetFileNameWithoutExtension(Executable.Replace('\\', '/')).ToLowerInvariant();
         if (exe == "uv")
         {
-            args.AddRange(["run", "--frozen", "--no-dev", "freefall"]);
+            // uv run syncs the environment exactly, so the extra must be named or uv removes it.
+            args.AddRange(UsesLocalSpeech ? ["run", "--frozen", "--no-dev", "--extra", "local-stt", "freefall"] : ["run", "--frozen", "--no-dev", "freefall"]);
         }
         else if (exe.StartsWith("python", StringComparison.Ordinal))
         {
