@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);xUnit1051;CA1836;CA1827;CA1829;CA1826;CA2263;CA1849</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Nosedive.Core\Nosedive.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The upstream schema is the source of truth: tests read it from the repo. -->
+    <None Include="..\..\..\..\protocol\freefall-protocol.v1.json" Link="protocol\freefall-protocol.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\core\fixtures\frame.jpg" Link="fixtures\frame.jpg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
