@@ -43,6 +43,13 @@ public sealed record InputTextAppend(string Text)
 
 public sealed record EmptyPayload;
 
+/// <summary>input.audio.end. Wake marks hands-free speech (Nosedive): the brain only acts on a transcript that starts with it.</summary>
+public sealed record AudioEnd
+{
+    public string? Wake { get; init; }
+    public PointValue? Pointer { get; init; }
+}
+
 public sealed record CommandResult
 {
     public required string CmdId { get; init; }

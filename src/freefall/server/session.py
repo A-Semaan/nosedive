@@ -20,7 +20,7 @@ from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
-from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from ..audio.utterance import clean_transcript, heard_speech, is_stop, sounds_like_follow_up, strip_wake
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -219,6 +219,9 @@ LIVE_TOOL_STOP_WAIT_S = 2.0
 
 # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
 MAX_TALK_S = 120
+# Nosedive hands-free: how long after a spoken request (or the end of its task)
+# speech without the wake phrase still counts as a follow-up.
+HANDS_FREE_FOLLOW_UP_S = 60
 
 
 class Session:
@@ -567,7 +570,7 @@ class Session:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
 
-    async def listen(self, pcm, early=None):
+    async def listen(self, pcm, early=None, wake=None):
         try:
             failure = None
             text = None
@@ -584,9 +587,36 @@ class Session:
             # those are not a request, so nothing is planned for them.
             text = clean_transcript(text)
             if not text:
-                await self.emit("error", code="audio", message="No speech heard")
+                if not wake:
+                    await self.emit("error", code="audio", message="No speech heard")
                 return
             failure = "Speech recognized. Task did not start."
+            if wake:
+                running = self.job is not None and not self.job.done()
+                request = strip_wake(text, wake)
+                follow_up = (
+                    request is None
+                    and not running
+                    and sounds_like_follow_up(text)
+                    and time.monotonic() - getattr(self, "follow_up_t", -math.inf) <= HANDS_FREE_FOLLOW_UP_S
+                )
+                if follow_up:
+                    # Within a minute of the last spoken request or its end, a
+                    # follow-up ("now make it bold") needs no name.
+                    request = text
+                if request is None and not (running and is_stop(text)):
+                    # Not addressed (TV, someone else, thinking aloud): nothing is
+                    # sent anywhere. "stop" alone still works while a task runs.
+                    if self.telemetry:
+                        self.telemetry.event("hands_free_ignored", chars=len(text))
+                    return
+                if request == "":
+                    await self.audio_error(
+                        _fit(f"Heard {wake}. Say the task after it."), f"Only the wake phrase was heard ({wake})."
+                    )
+                    return
+                text = request if request is not None else text
+                self.follow_up_t = time.monotonic()
             if is_stop(text):
                 # "stop", "arrête", "توقف" ...: stop like Esc twice, even while
                 # a task runs (a new task would only be refused as busy).
@@ -595,6 +625,9 @@ class Session:
                 return
             if not self.guard_tripped():
                 await self.start(text, user=True)  # spoken by the user
+                if wake and self.job is not None:
+                    # The follow-up minute counts from when the task ends, too.
+                    self.job.add_done_callback(lambda _: setattr(self, "follow_up_t", time.monotonic()))
         except MissingSTTKey as exc:
             await self.audio_error(
                 _fit(
@@ -670,6 +703,12 @@ class Session:
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()
             case "input.audio.end":
+                # Nosedive: a wake phrase marks hands-free speech (the client's
+                # microphone stays open). Noise, overheard talk and a second
+                # utterance while one is transcribing are dropped quietly then.
+                wake = d.get("wake")
+                if wake is not None and not (isinstance(wake, str) and 0 < len(wake.strip()) <= 40):
+                    raise ValueError("invalid wake phrase")
                 if self.audio_overflow:
                     self.audio_overflow = False
                     self.drop_audio()
@@ -684,16 +723,18 @@ class Session:
                 # second utterance can end while the first is transcribing.
                 if self.transcription and not self.transcription.done():
                     self.drop_audio()  # never prepend it to the next utterance
-                    await self.emit("error", code="audio_busy", message="Still transcribing, try again")
+                    if not wake:
+                        await self.emit("error", code="audio_busy", message="Still transcribing, try again")
                     return
                 if not self.audio:
-                    await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
+                    if not wake:
+                        await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
                     return
                 # Where a spoken "click" lands: the pointer when the talk keys
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
                 early, self.early = self.early, None
-                self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early))
+                self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early, wake=wake))
                 self.audio.clear()
             case "input.text.append":
                 self.request_pointer = _point(d.get("pointer"))

@@ -63,6 +63,15 @@ public sealed record AppSettings
     /// free, the audio stays here) or <c>openai:gpt-4o-mini-transcribe</c> (needs an OpenAI key).
     /// </summary>
     public string SpeechToText { get; init; } = "parakeet:v3";
+
+    /// <summary>
+    /// Hands-free: the microphone stays open while connected; speech is transcribed on this PC and
+    /// only "&lt;wake word&gt;, …" (or a follow-up within a minute) becomes a request. Only with an
+    /// on-device speech model, so room audio never leaves the PC.
+    /// </summary>
+    public bool HandsFree { get; init; } = true;
+
+    public string WakeWord { get; init; } = "Nosedive";
 }
 
 public static class SettingsStore

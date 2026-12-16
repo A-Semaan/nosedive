@@ -1,0 +1,123 @@
+"""Nosedive: hands-free listening (input.audio.end with a wake phrase)."""
+
+import asyncio
+import time
+
+import pytest
+
+from freefall.audio.utterance import sounds_like_follow_up, strip_wake
+from freefall.server import session as session_mod
+from test_early_stt import voiced
+from test_server import HEADER, client, send, until
+
+
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [
+        ("Nosedive, open Notepad and type hello", "open Notepad and type hello"),
+        ("nose dive open notepad", "open notepad"),
+        ("Hey Nose-dive: search for jev", "search for jev"),
+        ("Nosedives open notepad", "open notepad"),
+        ("Nosedive.", ""),
+        ("open notepad", None),
+        ("the nosedive was scary", None),
+        ("", None),
+    ],
+)
+def test_wake_phrase_is_found_and_removed(heard, expected):
+    assert strip_wake(heard, "Nosedive") == expected
+
+
+@pytest.mark.parametrize(
+    ("heard", "follow_up"),
+    [
+        ("now make it bold", True),
+        ("and save it", True),
+        ("undo that", True),
+        ("maintenant enregistre", True),
+        ("so I told him the meeting was moved to Thursday and he said fine", False),
+        ("the weather tomorrow will be sunny", False),
+        ("make " + "it " * 25, False),
+    ],
+)
+def test_follow_ups_are_judged_on_this_computer(heard, follow_up):
+    assert sounds_like_follow_up(heard) is follow_up
+
+
+class FixedSTT:
+    def __init__(self, texts):
+        self.texts = list(texts)
+
+    async def transcribe(self, pcm, rate):
+        return self.texts.pop(0)
+
+
+_SEQ = [1]
+
+
+async def speak(ws, wake="Nosedive"):
+    chunk = voiced(400)
+    for i in range(0, len(chunk), 960):
+        await ws.send(HEADER.pack(2, 0, _SEQ[0]) + chunk[i : i + 960])
+        _SEQ[0] += 1
+    await send(ws, "input.audio.end", wake=wake) if wake else await send(ws, "input.audio.end")
+
+
+def test_only_addressed_speech_starts_a_task_and_ignored_speech_raises_no_error(monkeypatch):
+    stt = FixedSTT(["what a nice day outside today honestly", "Nosedive, search for jev"])
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
+    started = []
+
+    async def run():
+        async with client() as (ws, s):
+            real = s.start
+
+            async def spy(text, *a, **kw):
+                started.append(text)
+                return await real(text, *a, **kw)
+
+            s.start = spy
+            await speak(ws)
+            await asyncio.sleep(0.2)
+            assert started == []
+            await speak(ws)
+            await until(ws, "task.updated", title="search for jev")
+
+    asyncio.run(run())
+    assert started == ["search for jev"]
+
+
+def test_a_follow_up_within_a_minute_needs_no_name_but_not_after(monkeypatch):
+    stt = FixedSTT(["now search for kev", "now search for lev"])
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
+    started = []
+
+    async def run():
+        async with client() as (ws, s):
+            real = s.start
+
+            async def spy(text, *a, **kw):
+                started.append(text)
+                return await real(text, *a, **kw)
+
+            s.start = spy
+            s.follow_up_t = time.monotonic() - 5
+            await speak(ws)
+            await until(ws, "task.updated", title="now search for kev")
+            await s.stop()
+            await asyncio.sleep(0.05)
+            s.follow_up_t = time.monotonic() - session_mod.HANDS_FREE_FOLLOW_UP_S - 1
+            await speak(ws)
+            await asyncio.sleep(0.2)
+
+    asyncio.run(run())
+    assert started == ["now search for kev"]
+
+
+def test_a_bad_wake_phrase_is_refused(monkeypatch):
+    async def run():
+        async with client() as (ws, s):
+            await send(ws, "input.audio.end", wake="")
+            await until(ws, "error")
+
+    asyncio.run(run())

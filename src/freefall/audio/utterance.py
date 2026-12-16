@@ -140,3 +140,148 @@ def is_stop(text: str) -> bool:
     # "stop, stop" / "arrête arrête"
     parts = s.split()
     return len(parts) in (2, 3) and len(set(parts)) == 1 and parts[0] in _STOP_WORDS
+
+
+# Nosedive: hands-free listening. The client keeps the microphone open and
+# sends each stretch of speech with a wake phrase; only speech that starts with
+# it becomes a task. Transcription is local (the client only offers this with
+# an on-device speech model), so nothing that was not addressed leaves the PC.
+_WAKE_LEAD = {"hey", "ok", "okay", "hi", "yo"}
+
+
+def _squash(word: str) -> str:
+    return "".join(ch for ch in _norm(word) if ch.isalnum())
+
+
+def strip_wake(text: str, wake: str) -> str | None:
+    """The request after the wake phrase ("Nosedive, open Notepad" -> "open
+    Notepad"), "" when only the phrase was said, or None when the speech does
+    not start with it. Forgiving about how speech-to-text spells it: spaces,
+    hyphens and case are ignored ("nose dive", "Nose-dive"), as is a leading
+    "hey" or "ok", and one or two letters may differ."""
+    import difflib
+
+    target = _squash(wake)
+    if not target:
+        return None
+    words = list(re.finditer(r"[^\W_]+(?:['’-][^\W_]+)*", text))
+    start = 0
+    while start < len(words) and _squash(words[start].group()) in _WAKE_LEAD:
+        start += 1
+    for count in (1, 2, 3):
+        if start + count > len(words):
+            break
+        heard = "".join(_squash(w.group()) for w in words[start : start + count])
+        close = heard == target or (
+            len(target) >= 5
+            and abs(len(heard) - len(target)) <= 2
+            and heard[0] == target[0]
+            and difflib.SequenceMatcher(None, heard, target).ratio() >= 0.8
+        )
+        if close:
+            rest = text[words[start + count - 1].end() :]
+            return rest.lstrip(" ,.:;!?-–—").strip()
+    return None
+
+
+# Follow-ups without the wake phrase: judged here, on this computer, so speech
+# that is not for Nosedive never leaves it. Short requests that open like a
+# continuation or a command; narration, TV and conversation rarely do.
+_FOLLOW_UP_OPENERS = {
+    # English: continuations
+    "now",
+    "and",
+    "also",
+    "then",
+    "next",
+    "again",
+    "actually",
+    "instead",
+    "no",
+    "wait",
+    "undo",
+    "it",
+    "that",
+    "this",
+    "those",
+    "same",
+    "another",
+    "one",
+    "more",
+    "less",
+    "but",
+    # English: common commands
+    "make",
+    "change",
+    "open",
+    "close",
+    "click",
+    "type",
+    "write",
+    "add",
+    "remove",
+    "delete",
+    "save",
+    "send",
+    "go",
+    "scroll",
+    "select",
+    "copy",
+    "paste",
+    "search",
+    "find",
+    "show",
+    "put",
+    "move",
+    "replace",
+    "rename",
+    "press",
+    "switch",
+    "try",
+    "do",
+    "use",
+    "set",
+    "turn",
+    "fix",
+    "keep",
+    "bold",
+    "bigger",
+    "smaller",
+    "can",
+    "could",
+    "please",
+    # French
+    "maintenant",
+    "et",
+    "aussi",
+    "puis",
+    "ensuite",
+    "encore",
+    "non",
+    "plutot",
+    "fais",
+    "mets",
+    "ouvre",
+    "ferme",
+    "clique",
+    "ecris",
+    "tape",
+    "ajoute",
+    "supprime",
+    "enregistre",
+    "envoie",
+    "cherche",
+    "peux",
+    "pourrais",
+}
+FOLLOW_UP_MAX_WORDS = 20
+
+
+def sounds_like_follow_up(text: str) -> bool:
+    words = [w for w in _norm(text).split() if w]
+    while words and words[0] in _WAKE_LEAD:
+        words = words[1:]
+    if not words or len(words) > FOLLOW_UP_MAX_WORDS:
+        return False
+    first = "".join(ch for ch in words[0] if ch.isalnum())
+    return first in _FOLLOW_UP_OPENERS
