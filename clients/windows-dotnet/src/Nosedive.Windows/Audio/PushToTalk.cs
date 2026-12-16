@@ -28,6 +28,7 @@ internal sealed class PushToTalk : IDisposable
     public PushToTalk(uint modifiers, uint key)
     {
         _key = key;
+        _modifiers = modifiers;
         _window = new HwndSource(new HwndSourceParameters("Nosedive push-to-talk") { Width = 0, Height = 0, WindowStyle = 0 });
         _window.AddHook(WndProc);
         Registered = PInvoke.RegisterHotKey(new HWND(_window.Handle), HotkeyId, (HOT_KEY_MODIFIERS)(modifiers | 0x4000 /* MOD_NOREPEAT */), key);
@@ -42,6 +43,25 @@ internal sealed class PushToTalk : IDisposable
     }
 
     public bool Registered { get; }
+
+    public uint Modifiers => _modifiers;
+
+    public uint Key => _key;
+
+    private readonly uint _modifiers;
+
+    /// <summary>Whether another app already holds these keys: registers them for a moment and lets go.</summary>
+    public static bool IsFree(uint modifiers, uint key)
+    {
+        const int probeId = 0x4E45;
+        if (!PInvoke.RegisterHotKey(HWND.Null, probeId, (HOT_KEY_MODIFIERS)(modifiers | 0x4000), key))
+        {
+            return false;
+        }
+
+        PInvoke.UnregisterHotKey(HWND.Null, probeId);
+        return true;
+    }
 
     public bool Recording => _capture is not null;
 

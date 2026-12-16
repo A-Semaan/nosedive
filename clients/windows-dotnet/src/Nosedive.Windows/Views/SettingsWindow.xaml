@@ -67,8 +67,11 @@
     <TextBlock Text="Voice" FontWeight="SemiBold" Margin="0,12,0,0"/>
     <DockPanel Margin="0,4,0,0">
       <TextBlock Text="Push-to-talk" Width="90" VerticalAlignment="Center"/>
-      <ComboBox x:Name="HotkeyBox" Width="180" HorizontalAlignment="Left"/>
+      <ComboBox x:Name="HotkeyBox" Width="200" DockPanel.Dock="Left"/>
+      <TextBox x:Name="HotkeyRecorder" Margin="8,0,0,0" Text="Or click here and press your own" Foreground="Gray"
+               IsReadOnly="True" PreviewKeyDown="OnRecordHotkey" GotKeyboardFocus="OnRecorderFocus" LostKeyboardFocus="OnRecorderBlur"/>
     </DockPanel>
+    <TextBlock x:Name="HotkeyState" Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="90,2,0,0"/>
     <DockPanel Margin="0,4,0,0">
       <TextBlock Text="Speech-to-text" Width="90" VerticalAlignment="Center"/>
       <ComboBox x:Name="SpeechBox" IsEditable="True">
@@ -78,6 +81,11 @@
         <ComboBoxItem Content="openai:gpt-4o-mini-transcribe"/>
       </ComboBox>
     </DockPanel>
+    <DockPanel Margin="90,4,0,0">
+      <Button x:Name="SpeechButton" Content="Download" Width="90" Padding="10,3" Click="OnSpeechDownload" DockPanel.Dock="Left"/>
+      <TextBlock x:Name="SpeechState" Foreground="Gray" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0"/>
+    </DockPanel>
+    <ProgressBar x:Name="SpeechProgress" Height="6" Margin="90,4,0,0" Visibility="Collapsed" Minimum="0" Maximum="1"/>
     <TextBlock Text="Hold the keys and speak. parakeet:v3 (25 European languages) and whisper (99 languages, Arabic included) run on this PC: free, no key, your voice stays here. openai:… uses your OpenAI API key."
                Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
 

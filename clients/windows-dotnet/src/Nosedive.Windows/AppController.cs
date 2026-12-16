@@ -225,9 +225,64 @@ internal sealed class AppController : ISessionObserver, IDisposable
         }
     }
 
+    /// <summary>For Settings: whether push-to-talk could use these keys (ours count as free).</summary>
+    public bool HotkeyAvailable(uint modifiers, uint key) =>
+        (_ptt is { Registered: true } p && p.Modifiers == modifiers && p.Key == key) || PushToTalk.IsFree(modifiers, key);
+
+    /// <summary>Stops an idle brain so the speech engine can be installed into its environment, or says why not.</summary>
+    public async Task<string?> FreeBrainForSpeechSetupAsync()
+    {
+        if (_supervisor is not null)
+        {
+            return "Press Stop in the main window first; the brain is in use.";
+        }
+
+        if (_brain is not null)
+        {
+            await _brain.StopAsync();
+            _brain = null;
+            _brainProvider = null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A speech model finished downloading: turn voice on with it, make sure push-to-talk has keys
+    /// that work (the first free preset if the saved ones are taken), save, and say so.
+    /// </summary>
+    public AppSettings SpeechReady(string spec)
+    {
+        var updated = _settings with { SpeechToText = spec, Voice = true };
+        if (_ptt is not { Registered: true })
+        {
+            foreach (var (m, k) in HotkeyNames.Presets)
+            {
+                if (PushToTalk.IsFree(m, k))
+                {
+                    updated = updated with { PushToTalkModifiers = m, PushToTalkKey = k };
+                    break;
+                }
+            }
+        }
+
+        var keysChanged = updated.PushToTalkModifiers != _settings.PushToTalkModifiers || updated.PushToTalkKey != _settings.PushToTalkKey;
+        _settings = updated;
+        SettingsStore.Save(updated);
+        if (keysChanged || _ptt is not { Registered: true })
+        {
+            CreatePushToTalk();
+        }
+
+        _main?.Add(_ptt is { Registered: true }
+            ? $"Voice is ready ({spec}): hold {HotkeyNames.Describe(updated.PushToTalkModifiers, updated.PushToTalkKey)} and speak. Press Connect to start."
+            : $"Voice is ready ({spec}), but every push-to-talk shortcut is taken. Record another one in Settings → Voice.");
+        return updated;
+    }
+
     public void ShowSettings()
     {
-        var window = new SettingsWindow(_settings) { Owner = _main?.IsVisible == true ? _main : null };
+        var window = new SettingsWindow(_settings, this) { Owner = _main?.IsVisible == true ? _main : null };
         if (window.ShowDialog() == true && window.Result is { } result)
         {
             var keysChanged = result.PushToTalkModifiers != _settings.PushToTalkModifiers || result.PushToTalkKey != _settings.PushToTalkKey;
