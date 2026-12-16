@@ -98,6 +98,30 @@ internal sealed class AppController : ISessionObserver, IDisposable
 
         RefreshStatus();
         _main.Show();
+        if (Environment.GetEnvironmentVariable("NOSEDIVE_PILL_PREVIEW") == "1")
+        {
+            _ = PreviewPillAsync(); // for screenshots of the voice pill; it only animates, nothing listens
+        }
+    }
+
+    private async Task PreviewPillAsync()
+    {
+        await Task.Delay(1500);
+        _pill.Listening("Listening…");
+        var rng = new Random(3);
+        for (var i = 0; i < 40; i++)
+        {
+            _pill.SetLevel(0.35 + (rng.NextDouble() * 0.6));
+            await Task.Delay(100);
+        }
+
+        _pill.Working("Transcribing");
+        await Task.Delay(1200);
+        _pill.Heard("Open Notepad and write a shopping list");
+        await Task.Delay(2500);
+        _pill.Working("Working");
+        await Task.Delay(3000);
+        _pill.Done();
     }
 
     // ---------------------------------------------------------------- commands from the UI
