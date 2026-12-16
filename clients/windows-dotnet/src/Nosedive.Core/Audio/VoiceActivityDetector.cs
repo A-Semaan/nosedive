@@ -44,9 +44,9 @@ public sealed class VoiceActivityDetector
         double minDbfs = -42, double aboveFloorDb = 12)
     {
         _startFrames = Frames(startAfter ?? TimeSpan.FromMilliseconds(120));
-        _endFrames = Frames(endAfter ?? TimeSpan.FromMilliseconds(900));
+        _endFrames = Frames(endAfter ?? TimeSpan.FromMilliseconds(700)); // answer sooner; "Jarvis … task" split in two still works
         _leadInFrames = Frames(leadIn ?? TimeSpan.FromMilliseconds(400));
-        _maxFrames = Frames(maxLength ?? TimeSpan.FromSeconds(30));
+        _maxFrames = Frames(maxLength ?? TimeSpan.FromSeconds(15)); // a request is short; noise never holds the queue long
         _minDbfs = minDbfs;
         _aboveFloorDb = aboveFloorDb;
     }

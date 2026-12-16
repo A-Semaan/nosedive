@@ -153,6 +153,15 @@ def _squash(word: str) -> str:
     return "".join(ch for ch in _norm(word) if ch.isalnum())
 
 
+# First letters speech-to-text swaps for the same sound ("Jarvis" / "Garvis",
+# "Kai" / "Cai"): a name may start with either.
+_ALIKE = ("jgy", "ckq", "szc", "fvp", "iey", "ou")
+
+
+def _sounds_alike(a: str, b: str) -> bool:
+    return a == b or any(a in group and b in group for group in _ALIKE)
+
+
 def strip_wake(text: str, wake: str) -> str | None:
     """The request after the wake phrase ("Nosedive, open Notepad" -> "open
     Notepad"), "" when only the phrase was said, or None when the speech does
@@ -178,7 +187,7 @@ def strip_wake(text: str, wake: str) -> str | None:
         close = heard == target or (
             len(target) >= 5
             and abs(len(heard) - len(target)) <= 2
-            and heard[0] == target[0]
+            and _sounds_alike(heard[0], target[0])
             and difflib.SequenceMatcher(None, heard, target).ratio() >= 0.8
         )
         if close:

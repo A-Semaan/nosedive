@@ -25,7 +25,9 @@ def test_quick_tap_without_audio_is_not_a_bad_event():
     asyncio.run(run())
 
 
-def test_talk_while_transcribing_is_reported_and_does_not_leak_audio(monkeypatch):
+def test_talk_while_transcribing_replaces_it_and_does_not_leak_audio(monkeypatch):
+    # Nosedive: speaking again at the talk keys replaces the transcription in
+    # flight (the newest request wins) instead of answering audio_busy.
     gate = asyncio.Event()
     calls = []
 
@@ -35,7 +37,7 @@ def test_talk_while_transcribing_is_reported_and_does_not_leak_audio(monkeypatch
         async def transcribe(self, pcm, rate):
             calls.append(len(pcm))
             if len(calls) == 1:
-                await gate.wait()
+                await gate.wait()  # never set: the second utterance cancels this one
             return ""
 
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: SlowSTT())
@@ -45,16 +47,13 @@ def test_talk_while_transcribing_is_reported_and_does_not_leak_audio(monkeypatch
             await ws.send(HEADER.pack(2, 0, 1) + voiced(160))
             await send(ws, "input.audio.end")
             await asyncio.sleep(0.05)
+            first = s.transcription
+            # The next utterance carries only its own audio.
             await ws.send(HEADER.pack(2, 0, 2) + voiced(320))
             await send(ws, "input.audio.end")
             err = await until(ws, "error")
-            assert err["code"] == "audio_busy", err
-            gate.set()
-            await asyncio.sleep(0.05)
-            # The next utterance carries only its own audio.
-            await ws.send(HEADER.pack(2, 0, 3) + voiced(480))
-            await send(ws, "input.audio.end")
-            await asyncio.sleep(0.05)
+            assert err["code"] == "audio", err  # "No speech heard" for the second one, not audio_busy
+            assert first.cancelled()
 
     asyncio.run(run())
-    assert calls == [160, 480], calls
+    assert calls == [160, 320], calls

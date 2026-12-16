@@ -222,6 +222,9 @@ MAX_TALK_S = 120
 # Nosedive hands-free: how long after a spoken request (or the end of its task)
 # speech without the wake phrase still counts as a follow-up.
 HANDS_FREE_FOLLOW_UP_S = 60
+# Nosedive: after the name alone ("Jarvis" ... "open YouTube"), the next
+# stretch of speech within this many seconds is the request, without the name.
+WAKE_ARMED_S = 8
 
 
 class Session:
@@ -570,6 +573,12 @@ class Session:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
 
+    async def listen_after(self, before, pcm, early, wake):
+        """Transcribe hands-free speech once the speech before it is done.
+        Cancelling this cancels the earlier ones too (gather), as Stop should."""
+        await asyncio.gather(before, return_exceptions=True)
+        await self.listen(pcm, early, wake=wake)
+
     async def listen(self, pcm, early=None, wake=None):
         try:
             failure = None
@@ -594,6 +603,10 @@ class Session:
             if wake:
                 running = self.job is not None and not self.job.done()
                 request = strip_wake(text, wake)
+                armed = time.monotonic() - getattr(self, "wake_armed_t", -math.inf) <= WAKE_ARMED_S
+                self.wake_armed_t = -math.inf
+                if request is None and armed and not is_stop(text):
+                    request = text  # said after the name alone
                 follow_up = (
                     request is None
                     and not running
@@ -611,8 +624,11 @@ class Session:
                         self.telemetry.event("hands_free_ignored", chars=len(text))
                     return
                 if request == "":
+                    # The name alone: the next thing said is the request.
+                    self.wake_armed_t = time.monotonic()
                     await self.audio_error(
-                        _fit(f"Heard {wake}. Say the task after it."), f"Only the wake phrase was heard ({wake})."
+                        _fit("Listening. Say the task.", "Listening."),
+                        f"Only the wake phrase was heard ({wake}); listening for the task.",
                     )
                     return
                 text = request if request is not None else text
@@ -625,6 +641,11 @@ class Session:
                 await self.stop()
                 return
             if not self.guard_tripped():
+                if self.job is not None and not self.job.done():
+                    # Nosedive: a new spoken request replaces the task running,
+                    # as if the user had pressed stop first.
+                    # Speech queued behind this one keeps its turn.
+                    await self.stop(notify=False, keep_transcription=True)
                 await self.start(text, user=True)  # spoken by the user
                 if wake and self.job is not None:
                     # The follow-up minute counts from when the task ends, too.
@@ -723,10 +744,24 @@ class Session:
                 # tap shorter than the mic's start-up sends no PCM, and a
                 # second utterance can end while the first is transcribing.
                 if self.transcription and not self.transcription.done():
-                    self.drop_audio()  # never prepend it to the next utterance
-                    if not wake:
-                        await self.emit("error", code="audio_busy", message="Still transcribing, try again")
-                    return
+                    if wake:
+                        # Nosedive: hands-free speech that ends while earlier
+                        # speech is still being transcribed waits its turn
+                        # instead of being dropped (the name was often lost
+                        # right after start-up or after a task).
+                        early, self.early = self.early, None
+                        if self.audio:
+                            pcm = bytes(self.audio)
+                            self.audio.clear()
+                            self.transcription = asyncio.create_task(
+                                self.listen_after(self.transcription, pcm, early, wake)
+                            )
+                        elif early is not None:
+                            early.cancel()
+                        return
+                    # Nosedive: speaking again at the talk keys replaces what
+                    # is still being transcribed; the newest request wins.
+                    self.transcription.cancel()
                 if not self.audio:
                     if not wake:
                         await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
@@ -1010,7 +1045,7 @@ class Session:
             envs = self.cfg.key_envs.get(vendor) or [vendor.upper() + "_API_KEY"]
             raise MissingKey(vendor, envs[0])
 
-    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False):
+    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False, think=False):
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not."""
@@ -1028,7 +1063,8 @@ class Session:
         # Instant commands ("scroll down", "next tab", ...) run without a model.
         # A task re-activated from the list or sent to a named provider is
         # always planned by the model.
-        if routine is None and key is None and provider is None:
+        # think=True (Nosedive): an instant command could not do it, so the model plans it.
+        if routine is None and key is None and provider is None and not think:
             # Browser shortcuts need the app input goes to: the target, else
             # the app the client reports in front (None when it does not say).
             front = self.state.get("frontmost_app")
@@ -1194,7 +1230,7 @@ class Session:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant=intent.kind)
         self.stopped.discard(t.id)
         self.current = t.id
-        self.job = asyncio.create_task(self.run_instant(t, intent, decider))
+        self.job = asyncio.create_task(self.run_instant(t, intent, decider, text=text, user=user))
         return self.describe(t)
 
     def pointer_px(self, frame):
@@ -1204,11 +1240,17 @@ class Session:
         p = self.request_pointer
         return instant.pointer_in_frame(p["x"], p["y"], frame, self.displays) if p else None
 
-    async def run_instant(self, t, intent, decider=None):
+    # Nosedive (Windows app): an instant `open "Name"` that finds no such app
+    # goes to the model, which can work out what was meant ("open YouTube" is
+    # the website). Upstream's macOS app keeps the plain-words refusal.
+    RETHINK_ERRORS = {"open_not_found", "no_target_app"}
+
+    async def run_instant(self, t, intent, decider=None, text=None, user=False):
         """The matched lines go through the same safety gate, mode checks and
         client acknowledgements as a model's lines; no model is called."""
         b = None
         status = "stopped"
+        rethink = False
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh()
@@ -1237,8 +1279,19 @@ class Session:
                         else "stopped"
                     )
                 )
-                why = self.INSTANT_ERRORS.get(why.split(":")[0], why)
-                await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
+                code = why.split(":")[0]
+                if (
+                    intent.kind == "open"
+                    and code in self.RETHINK_ERRORS
+                    and resolve_platform(self.platform) == "windows"
+                    and not intent.text.startswith(("http://", "https://", "mailto:"))
+                    and text
+                    and not self.stopping
+                ):
+                    rethink = True
+                else:
+                    why = self.INSTANT_ERRORS.get(code, why)
+                    await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
             else:
                 status = "done"
         except AgentActing as exc:
@@ -1267,6 +1320,13 @@ class Session:
         self.tasks.done(t.id)
         self.current = None
         await self.publish_tasks()
+        if rethink:
+            self.job = None  # this instant task is over; the planner takes the turn
+            try:
+                await self.start(text, mode=self.mode, decider=decider, user=user, think=True)
+                return
+            except Exception as exc:
+                await self.emit("error", code="task", message=str(exc)[:300])
         await self.label("Listening")
 
     def _log_instant(self, kind, status, timings):
@@ -1478,19 +1538,20 @@ class Session:
         self.job = asyncio.create_task(run())
         return self.job
 
-    async def stop(self, notify=True):
+    async def stop(self, notify=True, keep_transcription=False):
         self.stopping = True
         try:
             cancelled = []
             tools = []
-            self.drop_audio()
+            if not keep_transcription:
+                self.drop_audio()
             self.audio_overflow = False
             if self.live is not None:
                 # Live act/draw/delegate tools, not the one calling stop (the
                 # Live `task stop` tool runs this and must finish it).
                 tools = self.live.cancel_tools()
             self.fresh_after = self.clock.now()
-            for job in (self.transcription, self.job):
+            for job in (self.job,) if keep_transcription else (self.transcription, self.job):
                 if job and not job.done() and job != asyncio.current_task():
                     job.cancel()
                     cancelled.append(job)

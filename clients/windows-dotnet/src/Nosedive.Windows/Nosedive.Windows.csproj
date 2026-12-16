@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The WPF tray app: thin Windows adapters behind Nosedive.Core's interfaces. -->
+  <!-- The tray app: thin Windows adapters behind Nosedive.Core's interfaces. The window is WPF
+       hosting the React interface (../../ui, built into UiDist) in WebView2. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
@@ -27,6 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
     <PackageReference Include="FlaUI.Core" />
     <PackageReference Include="FlaUI.UIA3" />
     <PackageReference Include="NAudio.Core" />
@@ -41,5 +43,7 @@
     <Resource Include="Assets\nosedive.ico" />
     <EmbeddedResource Include="..\..\..\..\THIRD_PARTY_NOTICES.md" Link="Assets\THIRD_PARTY_NOTICES.md" LogicalName="THIRD_PARTY_NOTICES.md" />
     <EmbeddedResource Include="..\..\..\..\LICENSE" Link="Assets\LICENSE" LogicalName="LICENSE" />
+    <!-- The interface, served from memory to WebView2 (single-file builds keep one exe). Rebuild with: cd ui; npm ci; npm run build -->
+    <EmbeddedResource Include="UiDist\**\*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

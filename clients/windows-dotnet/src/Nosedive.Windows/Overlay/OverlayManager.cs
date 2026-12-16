@@ -12,18 +12,18 @@ namespace Nosedive.Windows.Overlay;
 
 /// <summary>
 /// The on-screen companion: one overlay per monitor. Shows where the agent will act (and, in
-/// dry-run, where it *would* have acted, with a DRY RUN tag), the capture border, and a status pill.
+/// dry-run, where it *would* have acted, with a DRY RUN tag) and the capture border. The voice
+/// pill at the top centre is <see cref="VoicePill"/>.
 /// Every point goes through <see cref="CoordinateMapper"/>.
 /// </summary>
 internal sealed class OverlayManager : IDisposable
 {
-    private static readonly Brush DryRunBrush = Frozen(Color.FromRgb(0x4C, 0xC2, 0xFF));
+    private static readonly Brush DryRunBrush = Frozen(Color.FromRgb(0x2D, 0xD4, 0xBF));
     private static readonly Brush LiveBrush = Frozen(Color.FromRgb(0xFF, 0x7A, 0x45));
     private static readonly Brush BorderBrush = Frozen(Color.FromArgb(0xC0, 0xFF, 0x7A, 0x45));
     private static readonly TimeSpan MarkerTtl = TimeSpan.FromSeconds(2.5);
     private readonly List<OverlayWindow> _windows = [];
     private DisplayLayout? _layout;
-    private TextBlock? _status;
 
     public void Show()
     {
@@ -45,19 +45,6 @@ internal sealed class OverlayManager : IDisposable
             var w = new OverlayWindow(d);
             w.Show();
             _windows.Add(w);
-        }
-
-        _status = new TextBlock { Foreground = Brushes.White, FontSize = 13, Padding = new Thickness(10, 4, 10, 4), Background = Frozen(Color.FromArgb(0xD0, 0x14, 0x18, 0x26)) };
-        Canvas.SetRight(_status, 16);
-        Canvas.SetTop(_status, 12);
-        Primary?.Canvas.Children.Add(_status);
-    }
-
-    public void SetStatus(string text)
-    {
-        if (_status is not null)
-        {
-            _status.Text = text;
         }
     }
 
@@ -255,7 +242,7 @@ internal sealed class OverlayManager : IDisposable
     {
         Text = text,
         Foreground = Brushes.White,
-        Background = Frozen(Color.FromArgb(0xD8, 0x14, 0x18, 0x26)),
+        Background = Frozen(Color.FromArgb(0xE6, 0x0F, 0x18, 0x19)),
         Padding = new Thickness(6, 2, 6, 2),
         FontSize = 12,
         Effect = null,
