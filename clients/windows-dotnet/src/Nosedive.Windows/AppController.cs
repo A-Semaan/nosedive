@@ -359,18 +359,19 @@ internal sealed class AppController : ISessionObserver, IDisposable
     private HandsFreeListener CreateListener()
     {
         var listener = new HandsFreeListener();
-        // Hands-free hears everything in the room, so the pill only drops in once the brain
-        // starts a task from what was said (it was addressed by name); the orb in the window
-        // still follows the voice level.
+        // The pill drops in with a live waveform as soon as speech starts, whether or not the
+        // window is open. Speech that wasn't for it (no name) starts no task, and the pill
+        // slides away again a few seconds after you stop.
         listener.SpeechStarted += pcm =>
         {
             _supervisor?.Current?.SubmitAudio(pcm);
-            Level(pcm, pill: false);
+            _ui.BeginInvoke(() => _pill.Listening("Listening…"));
+            Level(pcm, pill: true);
         };
         listener.Chunk += pcm =>
         {
             _supervisor?.Current?.SubmitAudio(pcm);
-            Level(pcm, pill: false);
+            Level(pcm, pill: true);
         };
         listener.SpeechEnded += () =>
         {
@@ -379,6 +380,8 @@ internal sealed class AppController : ISessionObserver, IDisposable
             {
                 _voiceUntil = DateTime.UtcNow + TimeSpan.FromSeconds(20);
                 _main?.Bridge.Emit("level", 0);
+                _pill.Working("Transcribing");
+                _pill.Done(TimeSpan.FromSeconds(4)); // unless a task starts from it
             });
         };
         listener.Failed += m => OnNotice(m);
@@ -456,6 +459,7 @@ internal sealed class AppController : ISessionObserver, IDisposable
 
                 _voiceUntil = DateTime.UtcNow + TimeSpan.FromSeconds(20);
                 _pill.Working("Transcribing");
+                _pill.Done(TimeSpan.FromSeconds(8)); // unless a task starts from it
             });
         };
         _ptt.Failed += m => OnNotice("Microphone: " + m);

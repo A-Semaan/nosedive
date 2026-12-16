@@ -140,3 +140,40 @@ def test_a_bad_wake_phrase_is_refused(monkeypatch):
             await until(ws, "error")
 
     asyncio.run(run())
+
+
+def test_a_new_spoken_request_replaces_the_running_task(monkeypatch):
+    stt = FixedSTT(["Nosedive, search for jev", "Nosedive, search for kev"])
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **kw: stt)
+    started = []
+    stopped = []
+
+    async def run():
+        async with client() as (ws, s):
+            real_start, real_stop = s.start, s.stop
+
+            async def spy(text, *a, **kw):
+                started.append(text)
+                return await real_start(text, *a, **kw)
+
+            async def stop_spy(*a, **kw):
+                stopped.append(s.current)
+                return await real_stop(*a, **kw)
+
+            s.start, s.stop = spy, stop_spy
+            hold = asyncio.Event()
+            s.job = asyncio.create_task(hold.wait())  # a task is running
+            await speak(ws)
+            async with asyncio.timeout(3):
+                while len(started) < 1:
+                    await asyncio.sleep(0.01)
+            assert len(stopped) == 1  # the running task was stopped first
+            s.job = asyncio.create_task(hold.wait())  # and that one is running now
+            await speak(ws)
+            async with asyncio.timeout(3):
+                while len(started) < 2:
+                    await asyncio.sleep(0.01)
+
+    asyncio.run(run())
+    assert started == ["search for jev", "search for kev"]
+    assert len(stopped) >= 2  # one per replaced task (closing the session may stop once more)

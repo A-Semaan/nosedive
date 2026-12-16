@@ -214,10 +214,14 @@ internal sealed class VoicePill : Window
         }
 
         SetWaving(false);
-        _secondary.Text = label + "…";
-        if (_primary.Text.Length == 0)
+        if (_primary.Text.Length == 0 || _primary.Text.StartsWith("Listening", StringComparison.Ordinal))
         {
-            _primary.Text = label;
+            _primary.Text = label + "…";
+            _secondary.Text = "";
+        }
+        else
+        {
+            _secondary.Text = label + "…"; // keep what was heard, show the step above it
         }
 
         Accent(label == "Waiting for you" ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Teal);
