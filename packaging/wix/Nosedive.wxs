@@ -1,0 +1,42 @@
+<!-- WiX v5 per-user MSI for Nosedive (x64). Built by .github/workflows/nosedive-release.yml.
+     Installs Nosedive.exe, LICENSE and THIRD_PARTY_NOTICES.md to %LOCALAPPDATA%\Programs\Nosedive
+     with a Start-menu shortcut. No services, no elevation, no autorun. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Nosedive" Manufacturer="Nosedive contributors" Version="$(var.Version)"
+           UpgradeCode="6B0E8B54-6F3A-4E7E-9C55-3F1C2D8A9E41" Scope="perUser" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer Nosedive is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="NosediveIcon" SourceFile="$(var.RepoRoot)\clients\windows-dotnet\src\Nosedive.Windows\Assets\nosedive.ico" />
+    <Property Id="ARPPRODUCTICON" Value="NosediveIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/A-Semaan/nosedive" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Nosedive" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="App" Directory="INSTALLFOLDER">
+      <Component Id="Exe" Guid="*">
+        <File Id="NosediveExe" Source="$(var.PublishDir)\Nosedive.exe" KeyPath="no" />
+        <RegistryValue Root="HKCU" Key="Software\Nosedive" Name="exe" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+      <Component Id="Notices" Guid="*">
+        <File Source="$(var.RepoRoot)\LICENSE" KeyPath="no" />
+        <File Source="$(var.RepoRoot)\THIRD_PARTY_NOTICES.md" KeyPath="no" />
+        <RegistryValue Root="HKCU" Key="Software\Nosedive" Name="notices" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="Shortcut" Directory="ProgramMenuFolder" Guid="*">
+        <Shortcut Id="StartMenu" Name="Nosedive" Target="[INSTALLFOLDER]Nosedive.exe" WorkingDirectory="INSTALLFOLDER" Icon="NosediveIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Nosedive" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main">
+      <ComponentGroupRef Id="App" />
+    </Feature>
+  </Package>
+</Wix>
