@@ -41,6 +41,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections import deque
 from glob import glob
 from pathlib import Path
@@ -136,6 +137,8 @@ _SYSTEM_PATH = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 def _candidate_dirs(home: Path) -> list[str]:
     """Where `codex` usually lives. Searched before PATH, so an earlier PATH
     folder cannot shadow a normal install."""
+    if _IS_WINDOWS:
+        return _win_candidate_dirs(home)
     dirs = [
         str(home / ".local/bin"),
         "/opt/homebrew/bin",
@@ -149,9 +152,129 @@ def _candidate_dirs(home: Path) -> list[str]:
     return dirs
 
 
+# ------------------------------------------------------------------ Windows (Nosedive)
+# On Windows a folder or file is trusted when its owner is this user, SYSTEM,
+# Administrators or TrustedInstaller, and its ACL lets nobody else write to it.
+# npm installs Codex as %APPDATA%\\npm\\codex.cmd; the native codex.exe that the
+# shim starts is preferred, so no batch file ever sees Freefall's arguments.
+_IS_WINDOWS = sys.platform == "win32"
+_EXE_NAMES = ("codex.exe",) if _IS_WINDOWS else ("codex",)
+_WIN_TRUSTED_OWNERS = {
+    "S-1-5-18",  # SYSTEM
+    "S-1-5-32-544",  # Administrators
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",  # TrustedInstaller
+}
+_WIN_TRUSTED_WRITERS = _WIN_TRUSTED_OWNERS | {"S-1-3-0"}  # CREATOR OWNER: inherits to the owner only
+_WIN_WRITE_MASK = 0x40000000 | 0x10000000 | 0x00000002 | 0x00000004 | 0x00010000 | 0x00040000 | 0x00080000
+#                 GENERIC_WRITE | GENERIC_ALL | WRITE_DATA/ADD_FILE | APPEND/ADD_SUBDIR | DELETE | WRITE_DAC | WRITE_OWNER
+_WIN_ENV_KEEP = {
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "USERNAME",
+    "USERDOMAIN",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "COMMONPROGRAMFILES",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    "CODEX_HOME",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+}
+
+
+def _win_acl_available() -> bool:
+    if not _IS_WINDOWS:
+        return False
+    try:
+        import win32security  # noqa: F401  (pywin32, a Windows dependency in pyproject)
+    except ImportError:
+        return False
+    return True
+
+
+def _win_codex_exes(npm_dir: str) -> list[str]:
+    """The native codex.exe inside an npm global install, newest layout first."""
+    base = os.path.join(npm_dir, "node_modules", "@openai", "codex")
+    return sorted(glob(os.path.join(base, "vendor", "*-pc-windows-msvc", "codex", "codex.exe")), reverse=True) + sorted(
+        glob(os.path.join(base, "node_modules", "@openai", "codex-win32-*", "vendor", "*", "codex", "codex.exe")),
+        reverse=True,
+    )
+
+
+def _win_candidate_dirs(home: Path) -> list[str]:
+    appdata = os.environ.get("APPDATA") or str(home / "AppData" / "Roaming")
+    local = os.environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
+    npm = os.path.join(appdata, "npm")
+    return [
+        *[os.path.dirname(x) for x in _win_codex_exes(npm)],
+        os.path.join(local, "Programs", "codex"),
+        str(home / ".cargo" / "bin"),
+        str(home / ".local" / "bin"),
+    ]
+
+
+def _win_system_path(env: dict[str, str]) -> list[str]:
+    root = next((v for k, v in env.items() if k.upper() == "SYSTEMROOT"), None) or r"C:\Windows"
+    return [os.path.join(root, "System32"), root]
+
+
+def _win_safe_owner(path: Path) -> bool:
+    """Owner is this user or the system, and no one else may write, delete or re-permission it."""
+    try:
+        import ntsecuritycon
+        import win32api
+        import win32security
+
+        sd = win32security.GetNamedSecurityInfo(
+            str(path),
+            win32security.SE_FILE_OBJECT,
+            win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
+        )
+        token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+        me = win32security.ConvertSidToStringSid(win32security.GetTokenInformation(token, win32security.TokenUser)[0])
+        owner = win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+        if owner != me and owner not in _WIN_TRUSTED_OWNERS:
+            return False
+        dacl = sd.GetSecurityDescriptorDacl()
+        if dacl is None:  # a NULL DACL grants everyone everything
+            return False
+        allowed = {me} | _WIN_TRUSTED_WRITERS
+        for i in range(dacl.GetAceCount()):
+            (ace_type, _flags), mask, *rest = dacl.GetAce(i)
+            if ace_type != ntsecuritycon.ACCESS_ALLOWED_ACE_TYPE:
+                if ace_type == ntsecuritycon.ACCESS_DENIED_ACE_TYPE:
+                    continue
+                return False  # object or callback ACEs: not understood, so not trusted
+            sid = win32security.ConvertSidToStringSid(rest[-1])
+            if mask & _WIN_WRITE_MASK and sid not in allowed:
+                return False
+        return True
+    except Exception:  # noqa: BLE001  (any failure to read the ACL means "not trusted")
+        return False
+
+
 def ownership_issue() -> str | None:
-    """Windows needs a native ownership check before we can trust a CLI."""
-    if not hasattr(os, "getuid"):
+    """Windows needs a native ownership check before we can trust a CLI:
+    it uses the file's owner and ACL through pywin32 (see _win_safe_owner)."""
+    if not hasattr(os, "getuid") and not _win_acl_available():
         return (
             "Freefall could not find a trusted Codex CLI because file ownership checks "
             "are unavailable on this platform. Choose another provider."
@@ -163,6 +286,8 @@ def _safe_owner(path: Path) -> bool:
     """Owned by root or this user, not writable by others (or by a group that is not wheel/admin)."""
     if ownership_issue():
         return False
+    if _IS_WINDOWS:
+        return _win_safe_owner(path)
     try:
         st = path.stat()
     except OSError:
@@ -225,9 +350,10 @@ def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path
         if folder in seen or not _safe_owner(Path(folder)):
             continue
         seen.add(folder)
-        found = trusted_executable(os.path.join(folder, "codex"))
-        if found:
-            return found
+        for name in _EXE_NAMES:
+            found = trusted_executable(os.path.join(folder, name))
+            if found:
+                return found
     return None
 
 
@@ -261,12 +387,15 @@ def child_env(codex: str, env: dict[str, str] | None = None, home: Path | None =
     `codex` was found, where it really lives (an npm install runs
     `#!/usr/bin/env node`), the usual install folders and the system ones."""
     env = os.environ if env is None else env
-    out = {k: v for k, v in env.items() if k in _ENV_KEEP or k.startswith("LC_")}
+    if _IS_WINDOWS:  # Windows variable names are case-insensitive
+        out = {k: v for k, v in env.items() if k.upper() in _WIN_ENV_KEEP}
+    else:
+        out = {k: v for k, v in env.items() if k in _ENV_KEEP or k.startswith("LC_")}
     folders = [
         os.path.dirname(codex),
         os.path.dirname(os.path.realpath(codex)),
         *_candidate_dirs(home or Path.home()),
-        *_SYSTEM_PATH,
+        *(_win_system_path(env) if _IS_WINDOWS else _SYSTEM_PATH),
     ]
     path: list[str] = []
     for f in folders:
