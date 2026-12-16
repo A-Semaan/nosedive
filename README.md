@@ -71,6 +71,8 @@ Pick the model in **Settings → Model** as `vendor:model`:
 | Model string | Runs | Key |
 |---|---|---|
 | `fake:demo` | built-in Demo, scripted, dry run only | none |
+| `chatgpt-account:` | your ChatGPT plan, signed in from Settings | none |
+| `chatgpt:` | your ChatGPT plan through the Codex CLI | none |
 | `ollama:<model>` | [Ollama](https://ollama.com) on this PC, e.g. `ollama:qwen3-vl` | none |
 | `lmstudio:<model>` | LM Studio on this PC | none |
 | `openai:<model>` | OpenAI | `OPENAI_API_KEY` |
@@ -79,11 +81,20 @@ Pick the model in **Settings → Model** as `vendor:model`:
 | `openrouter:<model id>` | any OpenRouter model | `OPENROUTER_API_KEY` |
 | `deepseek:<model>` | DeepSeek | `DEEPSEEK_API_KEY` |
 
-**Use your ChatGPT plan instead of a key:** install OpenAI's Codex CLI
-(`npm install -g @openai/codex`), then Settings → **Sign in with ChatGPT**. Codex
-opens the ChatGPT sign-in in your browser and keeps the tokens itself; Nosedive
-never sees them. The model becomes `chatgpt:`. (Claude.ai subscriptions can't be
-used by third-party apps, so Claude needs an Anthropic API key.)
+**Use your ChatGPT plan instead of a key**, two ways:
+
+- **Add ChatGPT account** (Settings): signs in to OpenAI in your browser with
+  OpenAI's official [Sign in with ChatGPT for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source)
+  (a preview). Nosedive registers itself with OpenAI on the first sign-in, keeps
+  the login (refresh token) in Windows Credential Manager, renews it, and calls
+  the public Responses API with your plan's usage; model `chatgpt-account:`
+  (or `chatgpt-account:<model>`). No other program needed. Sign out revokes it.
+- **Use ChatGPT via Codex** (Settings): goes through OpenAI's Codex CLI, which
+  holds the login itself; model `chatgpt:`. Nosedive finds the Codex inside the
+  OpenAI VS Code / Cursor extension, or one installed with
+  `npm install -g @openai/codex`.
+
+Claude needs an Anthropic API key.
 
 Paste the key in Settings; it goes to Windows Credential Manager and is handed
 only to the brain process Nosedive starts, only for that vendor. The full list

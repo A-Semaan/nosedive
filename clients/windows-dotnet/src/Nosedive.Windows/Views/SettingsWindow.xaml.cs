@@ -30,6 +30,7 @@ public partial class SettingsWindow : Window
         ProviderBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => ShowKeyState()));
         ShowKeyState();
         Loaded += async (_, _) => await RefreshChatGptAsync();
+        ShowAccountState();
         Activated += async (_, _) => await RefreshChatGptAsync();
     }
 
@@ -66,17 +67,80 @@ public partial class SettingsWindow : Window
             ChatGptState.Text = state switch
             {
                 CodexSignIn.NotInstalled => "Uses your ChatGPT plan, no API key. Needs OpenAI's Codex CLI: " + CodexCli.InstallCommand,
-                CodexSignIn.ChatGpt => "Signed in with ChatGPT. Choose chatgpt: as the model to use your plan.",
+                CodexSignIn.ChatGpt => "Codex is signed in with ChatGPT. This uses that sign-in.",
                 CodexSignIn.ApiKey => "Codex is signed in with an API key, not ChatGPT. Sign in again to use your plan.",
                 CodexSignIn.SignedOut => "Not signed in. Uses your ChatGPT plan, no API key.",
                 _ => "Couldn't read the Codex sign-in state.",
             };
-            ChatGptButton.Content = state == CodexSignIn.ChatGpt ? "Use ChatGPT" : "Sign in with ChatGPT";
+            ChatGptButton.Content = state == CodexSignIn.ChatGpt ? "Use ChatGPT via Codex" : "Sign in to Codex";
             ChatGptButton.Tag = state;
         }
         finally
         {
             _checking = false;
+        }
+    }
+
+    private bool _signingIn;
+
+    private void ShowAccountState()
+    {
+        var signedIn = ChatGptSignIn.IsSignedIn;
+        AccountButton.Content = signedIn ? "Sign out of ChatGPT" : "Add ChatGPT account";
+        AccountState.Text = signedIn
+            ? "Signed in. The model chatgpt-account: uses your plan; Nosedive keeps the login in Windows Credential Manager."
+            : "Opens OpenAI's sign-in in your browser. Nosedive keeps the login and renews it; no Codex needed.";
+    }
+
+    private async void OnAccount(object sender, RoutedEventArgs e)
+    {
+        if (_signingIn)
+        {
+            return;
+        }
+
+        if (ChatGptSignIn.IsSignedIn)
+        {
+            _signingIn = true;
+            AccountButton.IsEnabled = false;
+            try
+            {
+                await ChatGptSignIn.SignOutAsync();
+            }
+            finally
+            {
+                _signingIn = false;
+                AccountButton.IsEnabled = true;
+            }
+
+            if (ProviderBox.Text.StartsWith("chatgpt-account", StringComparison.OrdinalIgnoreCase))
+            {
+                ProviderBox.Text = "fake:demo";
+            }
+
+            ShowAccountState();
+            return;
+        }
+
+        _signingIn = true;
+        AccountButton.IsEnabled = false;
+        AccountState.Text = "Finish the sign-in in your browser…";
+        ErrorText.Text = "";
+        try
+        {
+            await ChatGptSignIn.SignInAsync(CancellationToken.None);
+            ProviderBox.Text = "chatgpt-account:";
+            Activate();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or IOException or KeyNotFoundException or FormatException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException)
+        {
+            ErrorText.Text = ex.Message;
+        }
+        finally
+        {
+            _signingIn = false;
+            AccountButton.IsEnabled = true;
+            ShowAccountState();
         }
     }
 
