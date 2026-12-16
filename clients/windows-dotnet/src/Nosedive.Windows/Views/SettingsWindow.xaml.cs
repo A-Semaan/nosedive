@@ -160,9 +160,17 @@ public partial class SettingsWindow : Window
             await ChatGptSignIn.SignInAsync(CancellationToken.None);
             ProviderBox.Text = "chatgpt-account:";
             Activate();
+            // OpenAI's page lets you name the app, but that name is never sent back to apps:
+            // ask for the name to answer to here instead.
+            HandsFreeBox.IsChecked = true;
+            WakeWordBox.Focus();
+            WakeWordBox.SelectAll();
+            ErrorText.Foreground = System.Windows.Media.Brushes.SteelBlue;
+            ErrorText.Text = "Signed in. What should it answer to? Type the name (the one you gave on OpenAI's page isn't shared with Nosedive), then Save.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or IOException or KeyNotFoundException or FormatException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException)
         {
+            ErrorText.Foreground = System.Windows.Media.Brushes.OrangeRed;
             ErrorText.Text = ex.Message;
         }
         finally
@@ -201,6 +209,7 @@ public partial class SettingsWindow : Window
 
     private void OnSave(object sender, RoutedEventArgs e)
     {
+        ErrorText.Foreground = System.Windows.Media.Brushes.OrangeRed;
         if (!ProviderSpec.TryParse(ProviderBox.Text, out var spec, out var error) || spec is null)
         {
             ErrorText.Text = error;
