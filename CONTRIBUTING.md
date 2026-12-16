@@ -1,4 +1,32 @@
-# Contributing
+# Contributing to Nosedive
+
+Nosedive is a fork of [Freefall](https://github.com/walidboulanouar/freefall).
+Brain changes (`src/freefall`, `protocol/`) are best sent upstream so both
+projects get them; Nosedive merges upstream regularly. Windows-client changes go
+here.
+
+## Windows client (`clients/windows-dotnet`)
+
+- .NET 10, C# latest, nullable on, warnings are errors, analyzers at
+  `latest-recommended`. Package versions live in `Directory.Packages.props`.
+- Logic goes in `Nosedive.Core` (plain `net10.0`, unit-tested on any OS).
+  `Nosedive.Windows` holds thin Win32/WPF adapters behind Core's interfaces.
+- Every change keeps the safety rules: dry run at launch, Esc twice stops,
+  send/delete/buy/pay always need a click in the native dialog, no setting
+  bypasses confirmations, no auto-confirm.
+- Tests: `dotnet test --project tests/Nosedive.Core.Tests`. Set
+  `NOSEDIVE_PYTHON` to a Python with the brain installed to run the Demo-brain
+  end-to-end test. Never use real API keys in tests or CI.
+- Don't run live modes against real apps in tests. Manual live testing is on
+  your own machine, by you.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org)
+  (`feat(windows): …`, `fix(core): …`). Keep them small.
+- New dependencies must be MIT/BSD/Apache-style: add them to
+  `THIRD_PARTY_NOTICES.md`. No GPL, AGPL or LGPL.
+
+---
+
+## Upstream contributing guide (Freefall)
 
 Thanks for helping. A few rules keep this project safe to run on people's machines.
 
