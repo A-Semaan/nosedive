@@ -5,10 +5,9 @@
 # Read-only token, no secrets, no API keys.
 name: Nosedive Windows
 
+# Manual only for now (Antonio, 2026-12-16). Public repos run standard runners
+# free: to gate every PR, add back `push: {branches: [main]}` and `pull_request:`.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
