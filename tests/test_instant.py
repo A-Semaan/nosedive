@@ -544,3 +544,38 @@ def test_open_refusals_stay_instant_and_never_call_planner(
 
     asyncio.run(run())
     assert net.calls == []
+
+
+def test_nosedive_windows_open_of_no_such_app_goes_to_the_model(monkeypatch):
+    """Nosedive: on Windows, "open YouTube" that finds no Start-menu app is
+    planned by the model, which can see it is a website, instead of failing."""
+    built = []
+
+    class Planner:
+        name = "fake:test"
+        timing = None
+
+        async def stream(self, *a, **kw):
+            yield 'done "ok"\n'
+
+    def provider(*args, **kwargs):
+        built.append(args[0])
+        return Planner()
+
+    monkeypatch.setattr("freefall.server.session.get_provider", provider)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    as_brain_host(monkeypatch, "windows")
+
+    async def run():
+        async with client("dry-run", decider="fake") as (ws, s):
+            s.platform = "windows"  # the Nosedive Windows app (session.create platform)
+            await send(ws, "input.text.append", text="open YouTube")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == 'open "YouTube"'
+            await ack(ws, c, ok=False, error='no_target_app: no Start-menu app called "YouTube"')
+            await until(ws, "computer.label.updated", label="Thinking")
+            await ack(ws, (await until(ws, "computer.commands"))["cmds"][0])  # the model's done line
+            await asyncio.wait_for(s.job, 3)
+
+    asyncio.run(run())
+    assert built == ["openai:gpt-6-luna"]

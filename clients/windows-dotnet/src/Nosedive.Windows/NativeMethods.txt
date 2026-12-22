@@ -65,3 +65,6 @@ WM_MBUTTONUP
 WM_XBUTTONUP
 WM_MOUSEWHEEL
 WM_MOUSEHWHEEL
+DwmSetWindowAttribute
+ReleaseCapture
+SendMessage

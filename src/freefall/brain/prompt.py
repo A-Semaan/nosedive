@@ -135,6 +135,16 @@ OPEN_COMMAND_LINE = (
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )
 
+# Nosedive: the Windows app runs `open` too (Start-menu apps and http(s) links),
+# and the planner is asked to work out the user's goal and the way to it rather
+# than read a name literally ("open YouTube" is a website, not an app).
+_WINDOWS_OPEN_LINE = (
+    'open "https://example.com" (open a website in the browser)\n'
+    'open "Name"               (open an installed app: open "Notepad")\n'
+)
+_WINDOWS_THINK_LINES = """- Before acting, work out what the user wants to end up with and the most direct way to get there on this computer. Read names for what they are: many are websites or web services, not installed apps (YouTube, Gmail, Netflix), and those open in the browser with open "https://...".
+- When a step fails or the screen is not what you expected, think of another way (the browser, the Start menu search, the app's own menus) instead of stopping. Ask with say "..." only when the request itself is unclear."""
+
 # Background mode acts inside one app at a time without the user's focus or
 # pointer. Said every turn, because a model's habit is Spotlight first.
 BACKGROUND_HINT = (
@@ -283,6 +293,12 @@ def system_prompt(
     if app_client and not guide and platform == "macos":
         prompt = prompt.replace(_MAC_SPOTLIGHT_LINE, _MAC_OPEN_LINES).replace(
             "wait MS ", OPEN_COMMAND_LINE + "wait MS ", 1
+        )
+    elif app_client and not guide and platform == "windows":
+        prompt = prompt.replace("wait MS ", _WINDOWS_OPEN_LINE + "wait MS ", 1).replace(
+            "- Start with the single most useful command",
+            _WINDOWS_THINK_LINES + "\n- Start with the single most useful command",
+            1,
         )
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")

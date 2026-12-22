@@ -16,7 +16,7 @@ public partial class App : Application
         _instance = new Mutex(initiallyOwned: true, InstanceName, out var first);
         if (!first)
         {
-            MessageBox.Show("Nosedive is already running. Look for its icon in the notification area.", "Nosedive");
+            Views.ChoiceDialog.Tell(null, "Nosedive is already running", "Look for its icon in the notification area, next to the clock.");
             Shutdown();
             return;
         }
@@ -37,7 +37,7 @@ public partial class App : Application
     {
         // Fail safe: an unexpected UI error stops the agent (lets go of keys, disconnects) and is reported.
         _controller?.Stop("an unexpected error: " + e.Exception.Message);
-        MessageBox.Show(e.Exception.Message, "Nosedive stopped", MessageBoxButton.OK, MessageBoxImage.Error);
+        Views.ChoiceDialog.Tell(null, "Nosedive stopped", e.Exception.Message);
         e.Handled = true;
     }
 }
