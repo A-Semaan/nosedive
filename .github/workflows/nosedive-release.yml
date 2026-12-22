@@ -4,9 +4,9 @@
 # The brain is not bundled: users install it with uv (docs/windows.md).
 name: Nosedive release
 
+# Run by hand only (Actions minutes are scarce): releases are usually built
+# locally on Windows and uploaded with gh. To use this instead, run it on a v* tag.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
