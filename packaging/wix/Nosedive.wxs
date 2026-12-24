@@ -17,19 +17,21 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
+    <!-- Fixed component GUIDs: WiX can't generate one for a component that holds files with a
+         registry key path (WIX0230). Never change them, or upgrades leave stale files behind. -->
     <ComponentGroup Id="App" Directory="INSTALLFOLDER">
-      <Component Id="Exe" Guid="*">
+      <Component Id="Exe" Guid="3F6C1B2E-8D4A-4C7B-9E21-5A0D7C3B9F10">
         <File Id="NosediveExe" Source="$(var.PublishDir)\Nosedive.exe" KeyPath="no" />
         <RegistryValue Root="HKCU" Key="Software\Nosedive" Name="exe" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
         <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
       </Component>
-      <Component Id="Notices" Guid="*">
+      <Component Id="Notices" Guid="8B2E4D61-1C9F-4A35-B7E8-2D6F0A9C4E53">
         <File Source="$(var.RepoRoot)\LICENSE" KeyPath="no" />
         <File Source="$(var.RepoRoot)\THIRD_PARTY_NOTICES.md" KeyPath="no" />
         <RegistryValue Root="HKCU" Key="Software\Nosedive" Name="notices" Type="integer" Value="1" KeyPath="yes" />
       </Component>
-      <Component Id="Shortcut" Directory="ProgramMenuFolder" Guid="*">
+      <Component Id="Shortcut" Directory="ProgramMenuFolder" Guid="C47A9E0D-5B3F-4E18-A26C-9F1D8B7E3A64">
         <Shortcut Id="StartMenu" Name="Nosedive" Target="[INSTALLFOLDER]Nosedive.exe" WorkingDirectory="INSTALLFOLDER" Icon="NosediveIcon" />
         <RegistryValue Root="HKCU" Key="Software\Nosedive" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
